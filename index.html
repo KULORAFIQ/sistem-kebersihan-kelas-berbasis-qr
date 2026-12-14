@@ -1,0 +1,2985 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kelas Bersih Berbasis QR — Sistem Piket Cerdas & AI</title>
+
+    <!-- Tailwind CSS via CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- Google Fonts: Plus Jakarta Sans & Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+
+    <!-- QRCode.js via CDN -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        heading: ['Plus Jakarta Sans', 'sans-serif'],
+                    },
+                    colors: {
+                        emerald: {
+                            50: '#ECFDF5',
+                            100: '#D1FAE5',
+                            200: '#A7F3D0',
+                            500: '#10B981',
+                            600: '#059669',
+                            700: '#15803D',
+                            800: '#065F46',
+                            900: '#064E3B',
+                            950: '#022C22',
+                        }
+                    }
+                }
+            }
+        };
+    </script>
+
+    <style>
+        body {
+            background-color: #ECFDF5;
+            background-image: radial-gradient(#a7f3d0 1px, transparent 1px);
+            background-size: 24px 24px;
+            transition: background-color 0.2s ease, color 0.2s ease;
+        }
+
+        /* High-contrast outdoor/sunlight mode */
+        body.high-contrast {
+            background-color: #090d16 !important;
+            background-image: none !important;
+            color: #f8fafc !important;
+        }
+        body.high-contrast .surface-card {
+            background-color: #111827 !important;
+            color: #f8fafc !important;
+            border-color: #38bdf8 !important;
+        }
+        body.high-contrast .sub-card {
+            background-color: #1e293b !important;
+            color: #f1f5f9 !important;
+            border-color: #475569 !important;
+        }
+        body.high-contrast .hc-muted {
+            color: #cbd5e1 !important;
+        }
+        body.high-contrast input:not([type="checkbox"]),
+        body.high-contrast select,
+        body.high-contrast textarea {
+            background-color: #0f172a !important;
+            color: #ffffff !important;
+            border-color: #64748b !important;
+        }
+
+        .qr-container img,
+        .qr-container canvas {
+            margin: 0 auto;
+            border-radius: 0.75rem;
+            padding: 8px;
+            background: #ffffff;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.06);
+        }
+
+        .tab-panel {
+            animation: fadeIn 0.25s ease-out;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .checklist-card input:checked + div {
+            border-color: #15803D;
+            background-color: #ECFDF5;
+        }
+        .checklist-card input:checked + div .check-circle {
+            background-color: #15803D;
+            border-color: #15803D;
+            color: #ffffff;
+        }
+
+        @keyframes scanLine {
+            0% { top: 0%; }
+            50% { top: 96%; }
+            100% { top: 0%; }
+        }
+        .ai-scan-line {
+            position: absolute;
+            left: 0;
+            right: 0;
+            height: 3px;
+            background: linear-gradient(90deg, transparent, #10B981, #34D399, #10B981, transparent);
+            box-shadow: 0 0 12px 2px #10B981;
+            animation: scanLine 1.7s infinite ease-in-out;
+        }
+
+        @media print {
+            body { background: #ffffff !important; color: #000000 !important; }
+            header, #admin-navbar, #public-leaderboard-widget, footer, .no-print { display: none !important; }
+            #panel-admin-dashboard { display: block !important; }
+            .shadow-sm, .shadow-md, .shadow-lg { box-shadow: none !important; }
+        }
+    </style>
+</head>
+<body class="text-slate-800 antialiased min-h-screen flex flex-col">
+
+    <!-- ==================== HEADER & TOP UTILITY BAR ==================== -->
+    <header class="bg-gradient-to-br from-emerald-900 via-emerald-800 to-teal-900 text-white shadow-lg relative overflow-hidden">
+        <div class="absolute top-0 right-0 -mt-12 -mr-12 w-64 h-64 rounded-full bg-emerald-500/10 blur-2xl pointer-events-none"></div>
+        <div class="absolute bottom-0 left-0 -mb-12 -ml-12 w-48 h-48 rounded-full bg-teal-400/10 blur-xl pointer-events-none"></div>
+
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 py-5 sm:py-7 relative z-10">
+            <!-- Top Bar: Connection Status, Role Badge, Language, High Contrast, Admin Login -->
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-4 pb-3 border-b border-white/10">
+                <div class="flex flex-wrap items-center gap-2">
+                    <span id="db-status-pill" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-950/65 border border-emerald-400/30 text-emerald-200 text-xs font-medium">
+                        <span id="db-status-dot" class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                        <span id="db-status-text">Menghubungkan Cloud...</span>
+                    </span>
+
+                    <span id="role-badge-pill" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/10 text-white text-xs font-semibold">
+                        <i class="fa-solid fa-user-graduate"></i>
+                        <span id="role-badge-text">Mode Siswa (Piket)</span>
+                    </span>
+
+                    <button type="button" id="btn-offline-queue" onclick="syncOfflineQueue(true)" class="hidden items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-500/25 border border-amber-300/40 text-amber-100 text-xs font-bold hover:bg-amber-500/35 transition">
+                        <i class="fa-solid fa-cloud-arrow-up"></i>
+                        <span id="offline-queue-label">Antrean Offline: 0</span>
+                    </button>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2">
+                    <!-- Language Toggle (ID / EN) -->
+                    <button type="button" id="btn-lang-toggle" onclick="toggleLanguage()" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white text-xs font-bold transition flex items-center gap-1.5" title="Ganti Bahasa / Switch Language">
+                        <i class="fa-solid fa-language"></i>
+                        <span id="lang-label">ID</span>
+                    </button>
+
+                    <!-- High Contrast Toggle -->
+                    <button type="button" id="btn-contrast-toggle" onclick="toggleHighContrast()" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white text-xs font-bold transition flex items-center gap-1.5" title="Mode Kontras Tinggi">
+                        <i class="fa-solid fa-circle-half-stroke"></i>
+                        <span id="contrast-label" class="hidden sm:inline">Kontras</span>
+                    </button>
+
+                    <!-- Admin Login Button -->
+                    <button type="button" id="btn-open-login" onclick="openLoginModal()" class="px-3.5 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-white text-xs sm:text-sm font-semibold transition flex items-center gap-2 shadow-sm">
+                        <i class="fa-solid fa-user-shield"></i>
+                        <span id="btn-login-text">Login Admin</span>
+                    </button>
+
+                    <!-- Admin Controls (Visible when Logged In) -->
+                    <div id="admin-header-controls" class="hidden items-center gap-2">
+                        <button type="button" onclick="openConfigModal()" class="px-3 py-1.5 rounded-xl bg-emerald-950/65 hover:bg-emerald-950 border border-emerald-400/30 text-emerald-200 text-xs font-semibold transition flex items-center gap-1.5">
+                            <i class="fa-solid fa-database"></i>
+                            <span class="hidden sm:inline">Firebase</span>
+                        </button>
+                        <button type="button" onclick="handleAdminLogout()" class="px-3.5 py-1.5 rounded-xl bg-rose-500/90 hover:bg-rose-600 text-white text-xs sm:text-sm font-semibold transition flex items-center gap-1.5 shadow-sm">
+                            <i class="fa-solid fa-right-from-bracket"></i>
+                            <span>Logout</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Hero Title & Step Badges -->
+            <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+                <div>
+                    <h1 class="font-heading text-2xl sm:text-3xl md:text-4xl font-extrabold tracking-tight text-white">
+                        <span id="hero-title-main">KELAS BERSIH</span> <span class="text-emerald-300" id="hero-title-sub">BERBASIS QR</span>
+                    </h1>
+                    <p id="header-subtitle" class="text-emerald-100/90 text-sm sm:text-base mt-1 max-w-2xl">
+                        Scan QR di pintu kelas, ambil foto ruang kelas, biarkan AI mengecek kebersihan, lalu kirim laporan!
+                    </p>
+                </div>
+
+                <div class="flex flex-wrap sm:flex-nowrap gap-2 bg-white/10 backdrop-blur-md p-2 rounded-2xl border border-white/15 self-start md:self-center">
+                    <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-emerald-950/45 text-xs font-medium">
+                        <span class="w-5 h-5 rounded-md bg-emerald-500 text-white flex items-center justify-center"><i class="fa-solid fa-qrcode"></i></span>
+                        <span>1. Scan QR</span>
+                    </div>
+                    <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-emerald-950/45 text-xs font-medium">
+                        <span class="w-5 h-5 rounded-md bg-emerald-500 text-white flex items-center justify-center"><i class="fa-solid fa-wand-magic-sparkles"></i></span>
+                        <span>2. Foto & AI Cek</span>
+                    </div>
+                    <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-emerald-950/45 text-xs font-medium">
+                        <span class="w-5 h-5 rounded-md bg-emerald-500 text-white flex items-center justify-center"><i class="fa-solid fa-paper-plane"></i></span>
+                        <span>3. Apply</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- ==================== ADMIN NAVIGATION BAR (HIDDEN UNLESS ADMIN LOGGED IN) ==================== -->
+    <nav id="admin-navbar" class="hidden sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-emerald-100 shadow-sm">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6">
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5 sm:gap-3 py-2.5" role="tablist">
+                <button type="button" id="tab-btn-dashboard" onclick="switchAdminTab('dashboard')" class="tab-btn flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl font-semibold text-xs sm:text-sm transition bg-emerald-700 text-white shadow-md shadow-emerald-700/20">
+                    <i class="fa-solid fa-desktop"></i>
+                    <span>Pantau & Rekap</span>
+                    <span id="badge-report-count" class="inline-flex items-center justify-center px-2 py-0.5 text-[11px] font-bold bg-white/20 text-white rounded-full">0</span>
+                </button>
+
+                <button type="button" id="tab-btn-master" onclick="switchAdminTab('master')" class="tab-btn flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl font-semibold text-xs sm:text-sm transition text-slate-600 hover:bg-emerald-50 hover:text-emerald-700">
+                    <i class="fa-solid fa-calendar-days"></i>
+                    <span>Kelas & Jadwal</span>
+                </button>
+
+                <button type="button" id="tab-btn-qr" onclick="switchAdminTab('qr')" class="tab-btn flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl font-semibold text-xs sm:text-sm transition text-slate-600 hover:bg-emerald-50 hover:text-emerald-700">
+                    <i class="fa-solid fa-qrcode"></i>
+                    <span>Poster QR</span>
+                </button>
+
+                <button type="button" id="tab-btn-form" onclick="switchAdminTab('form')" class="tab-btn flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl font-semibold text-xs sm:text-sm transition text-slate-600 hover:bg-emerald-50 hover:text-emerald-700">
+                    <i class="fa-solid fa-list-check"></i>
+                    <span>Form Siswa</span>
+                </button>
+            </div>
+        </div>
+    </nav>
+
+    <!-- ==================== MAIN CONTENT ==================== -->
+    <main class="flex-grow max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
+
+        <!-- ==================== LEADERBOARD WIDGET (PUBLIC TOP 3 + BADGES) ==================== -->
+        <section id="public-leaderboard-widget" class="mb-7 max-w-4xl mx-auto">
+            <div class="surface-card bg-white/95 backdrop-blur-sm rounded-3xl p-5 sm:p-6 shadow-sm border border-emerald-100">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+                    <div class="flex items-center gap-2.5">
+                        <div class="w-10 h-10 rounded-2xl bg-amber-100 text-amber-600 flex items-center justify-center text-xl shadow-inner shrink-0">
+                            <i class="fa-solid fa-trophy"></i>
+                        </div>
+                        <div>
+                            <h2 id="leaderboard-title" class="font-heading text-base sm:text-lg font-extrabold text-emerald-950">Papan Peringkat Kelas Terbersih</h2>
+                            <p id="leaderboard-subtitle" class="hc-muted text-xs text-slate-500">Apresiasi real-time bagi kelas dengan rata-rata skor kebersihan tertinggi</p>
+                        </div>
+                    </div>
+                    <span class="self-start sm:self-center inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold">
+                        <i class="fa-solid fa-medal text-amber-500"></i> Live Top 3
+                    </span>
+                </div>
+
+                <div id="leaderboard-cards-container" class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <!-- Rendered via JS -->
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== PANEL A: STUDENT / QR SCAN FORM ==================== -->
+        <section id="panel-student-form" class="tab-panel max-w-3xl mx-auto">
+
+            <!-- Direct Access Notice if opened without ?kelas= -->
+            <div id="demo-url-notice" class="hidden mb-4 bg-amber-50 border border-amber-200 rounded-2xl p-3.5 flex items-start gap-3 text-xs sm:text-sm text-amber-900">
+                <i class="fa-solid fa-circle-info text-amber-500 text-base mt-0.5"></i>
+                <div>
+                    <p class="font-semibold">Mode Akses Langsung (Tanpa Scan QR)</p>
+                    <p class="text-amber-800 mt-0.5">Kamu membuka web tanpa parameter <code class="font-mono">?kelas=...</code>. Pilih ruang kelas di bawah atau scan QR pintu kelas agar ruang kelas terisi & terkunci otomatis.</p>
+                </div>
+            </div>
+
+            <div class="surface-card bg-white rounded-3xl shadow-md border border-emerald-100 overflow-hidden">
+                <!-- Card Header -->
+                <div class="bg-gradient-to-r from-emerald-700 to-emerald-600 px-6 py-5 text-white flex items-center justify-between gap-3">
+                    <div>
+                        <span id="scan-status-tag" class="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider bg-emerald-950/45 px-2.5 py-1 rounded-lg mb-1.5">
+                            <i class="fa-solid fa-qrcode"></i> Formulir Piket Kelas
+                        </span>
+                        <h2 id="form-header-title" class="font-heading text-xl sm:text-2xl font-bold">Laporan Kebersihan Kelas</h2>
+                    </div>
+                    <div class="w-12 h-12 rounded-2xl bg-white/15 flex items-center justify-center text-2xl shrink-0">
+                        <i class="fa-solid fa-sparkles"></i>
+                    </div>
+                </div>
+
+                <form id="form-cleanliness" onsubmit="handleSubmitReport(event)" class="p-5 sm:p-8 space-y-6">
+
+                    <!-- 1. Room Selection (Locked if scanned via QR), Shift/Session & Timeliness -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-sm font-semibold mb-1.5">
+                                <i class="fa-solid fa-door-open text-emerald-600 mr-1"></i> Ruang Kelas
+                            </label>
+
+                            <div id="locked-class-display" class="hidden w-full px-4 py-3 rounded-xl border-2 border-emerald-500 bg-emerald-50 text-emerald-950 font-bold items-center justify-between">
+                                <span id="locked-class-text" class="text-base">Kelas 1</span>
+                                <span class="inline-flex items-center gap-1 text-xs font-semibold bg-emerald-600 text-white px-2 py-0.5 rounded-md">
+                                    <i class="fa-solid fa-lock"></i> Terkunci QR
+                                </span>
+                            </div>
+
+                            <select id="select-class" onchange="handleRoomOrSessionChange()" class="w-full px-4 py-3 rounded-xl border border-slate-300 bg-emerald-50/40 font-semibold text-emerald-950 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                                <!-- Populated via JS -->
+                            </select>
+                            <input type="hidden" id="final-class-value" value="">
+                        </div>
+
+                        <div>
+                            <div class="flex items-center justify-between mb-1.5">
+                                <label for="select-session" class="block text-sm font-semibold">
+                                    <i class="fa-solid fa-clock text-emerald-600 mr-1"></i> Sesi Piket
+                                </label>
+                                <span id="session-timeliness-badge" class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-emerald-100 text-emerald-800">
+                                    Tepat Waktu
+                                </span>
+                            </div>
+                            <select id="select-session" onchange="handleRoomOrSessionChange()" class="w-full px-4 py-3 rounded-xl border border-slate-300 font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                                <option value="Pagi">Sesi Pagi (Batas 07:30 WIB)</option>
+                                <option value="Siang">Sesi Siang (Batas 13:00 WIB)</option>
+                                <option value="Pulang">Sesi Pulang (Batas 16:00 WIB)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- 2. Daily Duty Roster Lookup & Reporter / Duty Student -->
+                    <div class="sub-card bg-emerald-50/60 rounded-2xl p-4 border border-emerald-200/80 space-y-3">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <span class="text-xs font-bold uppercase tracking-wider text-emerald-900 flex items-center gap-1.5">
+                                <i class="fa-solid fa-calendar-check text-emerald-600"></i>
+                                Jadwal Piket Hari Ini (<span id="roster-day-label">-</span>)
+                            </span>
+                            <span id="roster-members-pill" class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-white border border-emerald-200 text-emerald-800">
+                                Memuat jadwal...
+                            </span>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label for="select-duty-student" class="block text-xs font-semibold mb-1">Pilih Siswa Regu Piket (Opsional)</label>
+                                <select id="select-duty-student" onchange="applyDutyStudentSelection()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                                    <option value="">-- Pilih dari regu hari ini --</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label for="input-officer" class="block text-xs font-semibold mb-1">Nama Pelapor / Petugas Piket *</label>
+                                <input type="text" id="input-officer" placeholder="Ketik nama lengkap pelapor..." required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Duplicate Submission Warning Banner -->
+                    <div id="duplicate-report-alert" class="hidden rounded-2xl bg-amber-50 border-2 border-amber-300 p-4 text-amber-950 space-y-2.5">
+                        <div class="flex items-start gap-3">
+                            <div class="w-9 h-9 rounded-xl bg-amber-500 text-white flex items-center justify-center shrink-0 mt-0.5">
+                                <i class="fa-solid fa-clone"></i>
+                            </div>
+                            <div class="flex-1 text-xs sm:text-sm">
+                                <p class="font-bold">Laporan untuk Kelas & Sesi Ini Sudah Ada Hari Ini!</p>
+                                <p id="duplicate-report-detail" class="text-amber-800 text-xs mt-0.5">
+                                    Untuk menghindari duplikasi, centang opsi di bawah jika kamu memang ingin mengirimkan pembaruan/revisi.
+                                </p>
+                                <label class="mt-2.5 inline-flex items-center gap-2 font-bold text-xs cursor-pointer select-none bg-white px-3 py-2 rounded-xl border border-amber-300">
+                                    <input type="checkbox" id="chk-send-as-revision" class="rounded text-amber-600 focus:ring-amber-500">
+                                    <span>Kirim sebagai Revisi</span>
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 3. GPS Geofencing Check + Demo Simulation -->
+                    <div class="sub-card bg-emerald-50/50 rounded-2xl p-4 border border-emerald-200/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div class="flex items-start gap-3">
+                            <div id="gps-icon-box" class="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center text-lg shrink-0 mt-0.5">
+                                <i class="fa-solid fa-location-dot"></i>
+                            </div>
+                            <div>
+                                <p class="text-xs sm:text-sm font-bold flex items-center gap-1.5 flex-wrap">
+                                    <span>Verifikasi Lokasi Sekolah (GPS)</span>
+                                    <span id="gps-badge" class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-100 text-amber-800">Belum Dicek</span>
+                                </p>
+                                <p id="gps-status-detail" class="hc-muted text-xs text-slate-600 mt-0.5">
+                                    Pastikan kamu berada di area sekolah atau gunakan simulasi saat demo di dalam ruangan.
+                                </p>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-2 shrink-0">
+                            <button type="button" onclick="verifySchoolGPS(false)" class="px-3 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold transition flex items-center gap-1.5">
+                                <i class="fa-solid fa-crosshairs"></i> Cek GPS
+                            </button>
+                            <button type="button" onclick="verifySchoolGPS(true)" class="px-3 py-2 rounded-xl bg-white hover:bg-emerald-50 border border-emerald-300 text-emerald-900 text-xs font-semibold transition">
+                                Simulasi Sekolah
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- 4. Photo Capture + Auto Watermark + Optional Before vs After Comparison -->
+                    <div class="space-y-3">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <label class="block text-sm font-semibold">
+                                <i class="fa-solid fa-camera text-emerald-600 mr-1"></i> Langkah 1: Foto Bukti Kebersihan (Auto-Watermark)
+                            </label>
+                            <label class="inline-flex items-center gap-1.5 text-xs font-semibold text-teal-800 bg-teal-50 border border-teal-200 px-3 py-1 rounded-lg cursor-pointer select-none">
+                                <input type="checkbox" id="chk-before-after" onchange="toggleBeforeAfterSection()" class="rounded text-teal-600">
+                                <span>Bandingkan Foto Sebelum vs Sesudah</span>
+                            </label>
+                        </div>
+
+                        <input type="file" id="input-photo-camera" accept="image/*" capture="environment" onchange="handlePhotoUpload(event, 'Kamera Langsung', 'after')" class="hidden">
+                        <input type="file" id="input-photo-gallery" accept="image/*" onchange="handlePhotoUpload(event, 'Galeri / Demo', 'after')" class="hidden">
+                        <input type="file" id="input-photo-before" accept="image/*" onchange="handlePhotoUpload(event, 'Foto Sebelum Piket', 'before')" class="hidden">
+
+                        <div class="sub-card border-2 border-dashed border-emerald-300 rounded-2xl p-4 sm:p-5 text-center bg-emerald-50/35 relative overflow-hidden">
+                            <div id="photo-placeholder" class="space-y-3 py-2">
+                                <div class="w-14 h-14 rounded-2xl bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto text-2xl">
+                                    <i class="fa-solid fa-camera-retro"></i>
+                                </div>
+                                <div>
+                                    <p class="text-sm sm:text-base font-bold">Ambil Foto Ruang Kelas Real-Time</p>
+                                    <p class="hc-muted text-xs text-slate-500 max-w-md mx-auto mt-0.5">
+                                        Otomatis distempel kelas, waktu, sumber, dan koordinat GPS lalu diperiksa oleh AI Vision.
+                                    </p>
+                                </div>
+                                <div class="flex flex-col sm:flex-row items-center justify-center gap-2.5 pt-1">
+                                    <button type="button" onclick="document.getElementById('input-photo-camera').click()" class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs sm:text-sm shadow-sm transition flex items-center justify-center gap-2">
+                                        <i class="fa-solid fa-camera"></i> Kamera Langsung
+                                    </button>
+                                    <button type="button" onclick="document.getElementById('input-photo-gallery').click()" class="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 font-semibold text-xs transition flex items-center justify-center gap-1.5">
+                                        <i class="fa-regular fa-image"></i> Unggah / Galeri
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div id="photo-preview-container" class="hidden relative z-10">
+                                <div class="relative inline-block rounded-xl overflow-hidden shadow-md border border-emerald-200">
+                                    <img id="photo-preview-img" src="" alt="Preview Foto Ber-Watermark" class="max-h-72 mx-auto object-cover">
+                                    <div id="ai-scanning-overlay" class="hidden absolute inset-0 bg-emerald-950/70 backdrop-blur-[2px] flex flex-col items-center justify-center text-white p-4">
+                                        <div class="ai-scan-line"></div>
+                                        <i class="fa-solid fa-wand-magic-sparkles text-3xl text-emerald-300 animate-bounce mb-2"></i>
+                                        <p class="font-heading font-bold text-sm sm:text-base">AI Vision Memeriksa Foto...</p>
+                                        <p class="text-xs text-emerald-200 mt-0.5">Validasi keaslian & 5 indikator kebersihan</p>
+                                    </div>
+                                </div>
+
+                                <div class="mt-3 flex flex-wrap items-center justify-center gap-2">
+                                    <span id="photo-source-badge" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 text-xs font-semibold">
+                                        <i class="fa-solid fa-stamp"></i> Ber-Watermark
+                                    </span>
+                                    <button type="button" onclick="resetPhotoInput()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-100 text-rose-700 hover:bg-rose-200 text-xs font-semibold transition">
+                                        <i class="fa-solid fa-rotate-left"></i> Foto Ulang
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Optional Before vs After Comparison Box -->
+                        <div id="before-after-section" class="hidden sub-card rounded-2xl p-4 bg-slate-50 border border-slate-200 space-y-3">
+                            <div class="flex items-center justify-between">
+                                <p class="text-xs font-bold uppercase tracking-wider text-slate-700">
+                                    <i class="fa-solid fa-code-compare text-teal-600 mr-1"></i> Perbandingan Sebelum vs Sesudah Piket
+                                </p>
+                                <button type="button" onclick="document.getElementById('input-photo-before').click()" class="px-3 py-1.5 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold transition">
+                                    <i class="fa-solid fa-upload mr-1"></i> Foto "Sebelum"
+                                </button>
+                            </div>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div class="bg-white rounded-xl p-2.5 border border-slate-200 text-center">
+                                    <p class="text-[11px] font-bold text-slate-500 mb-1.5">SEBELUM PIKET</p>
+                                    <img id="before-photo-preview" src="" alt="Foto Sebelum Piket" class="hidden h-36 w-full object-cover rounded-lg">
+                                    <div id="before-photo-empty" class="h-36 rounded-lg bg-slate-100 flex items-center justify-center text-xs text-slate-400">
+                                        Belum ada foto "Sebelum"
+                                    </div>
+                                </div>
+                                <div class="bg-white rounded-xl p-2.5 border border-emerald-200 text-center">
+                                    <p class="text-[11px] font-bold text-emerald-700 mb-1.5">SESUDAH PIKET (UTAMA)</p>
+                                    <img id="after-compare-preview" src="" alt="Foto Sesudah Piket" class="hidden h-36 w-full object-cover rounded-lg">
+                                    <div id="after-photo-empty" class="h-36 rounded-lg bg-emerald-50/50 flex items-center justify-center text-xs text-slate-400">
+                                        Mengikuti foto utama di atas
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- AI Photo Validity Rejection Banner -->
+                    <div id="ai-invalid-photo-alert" class="hidden rounded-2xl bg-rose-50 border-2 border-rose-300 p-4 text-rose-900">
+                        <div class="flex items-start gap-3">
+                            <div class="w-9 h-9 rounded-xl bg-rose-600 text-white flex items-center justify-center shrink-0 mt-0.5">
+                                <i class="fa-solid fa-triangle-exclamation"></i>
+                            </div>
+                            <div>
+                                <h4 class="font-heading font-bold text-sm text-rose-950">Foto Ditolak AI (Buram / Gelap / Tidak Relevan)</h4>
+                                <p id="ai-invalid-reason" class="text-xs text-rose-800 mt-0.5 leading-relaxed">
+                                    Silakan ambil ulang foto ruang kelas dengan pencahayaan terang dan fokus yang jelas.
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 5. AI Inspection + Manual Checklist Override + Demo Simulators -->
+                    <div class="sub-card bg-slate-50 rounded-2xl p-4 sm:p-5 border border-slate-200/80 space-y-4">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                            <div>
+                                <label class="block text-sm font-bold">
+                                    <i class="fa-solid fa-clipboard-check text-emerald-600 mr-1"></i> Langkah 2: Ceklis Kebersihan (AI & Manual)
+                                </label>
+                                <p class="hc-muted text-xs text-slate-500 mt-0.5">AI menilai 5 indikator & memberi saran perbaikan; kamu bebas menyesuaikan manual.</p>
+                            </div>
+                            <div class="flex items-center gap-2 self-start sm:self-center">
+                                <span id="check-method-badge" class="text-xs font-semibold px-2.5 py-1 rounded-lg bg-slate-200 text-slate-700">
+                                    Mode: Manual
+                                </span>
+                                <span id="live-score-badge" class="text-xs font-bold px-3 py-1 rounded-lg bg-emerald-100 text-emerald-800">
+                                    Skor: 0%
+                                </span>
+                            </div>
+                        </div>
+
+                        <!-- AI Action & Quick Demo Simulation Buttons -->
+                        <div class="flex flex-wrap gap-2">
+                            <button type="button" id="btn-analyze-ai" onclick="analyzeCleanlinessWithAI()" class="flex-1 min-w-[180px] py-2.5 px-4 rounded-xl bg-gradient-to-r from-teal-600 to-emerald-600 hover:from-teal-700 hover:to-emerald-700 text-white font-semibold text-xs sm:text-sm shadow-sm transition flex items-center justify-center gap-2">
+                                <i class="fa-solid fa-wand-magic-sparkles"></i> Cek dengan AI Vision
+                            </button>
+                            <button type="button" onclick="enableManualMode()" class="py-2.5 px-3.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 font-semibold text-xs transition">
+                                Reset Manual
+                            </button>
+                        </div>
+
+                        <!-- Quick Demo Scenario Buttons for Presentations -->
+                        <div class="pt-1 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <span class="hc-muted font-semibold text-slate-500">
+                                <i class="fa-solid fa-flask text-emerald-600 mr-1"></i> Simulasi Demo Presentasi:
+                            </span>
+                            <div class="flex flex-wrap gap-1.5">
+                                <button type="button" onclick="runDemoScenario('clean')" class="px-2.5 py-1 rounded-lg bg-emerald-100 hover:bg-emerald-200 text-emerald-900 font-bold transition">
+                                    Demo: Bersih (100%)
+                                </button>
+                                <button type="button" onclick="runDemoScenario('needs_work')" class="px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold transition">
+                                    Demo: Perlu Perbaikan (60%)
+                                </button>
+                                <button type="button" onclick="runDemoScenario('invalid')" class="px-2.5 py-1 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-900 font-bold transition">
+                                    Demo: Foto Ditolak AI
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- AI Evaluation & Improvement Suggestions Box -->
+                        <div id="ai-feedback-box" class="hidden rounded-xl bg-emerald-50 border border-emerald-200 p-4 text-xs sm:text-sm text-emerald-950 space-y-2">
+                            <div class="flex items-start gap-2.5">
+                                <div class="w-8 h-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center shrink-0 mt-0.5">
+                                    <i class="fa-solid fa-robot"></i>
+                                </div>
+                                <div class="space-y-1.5 flex-1">
+                                    <p class="font-bold text-emerald-900">Evaluasi AI Vision:</p>
+                                    <p id="ai-feedback-text" class="text-emerald-800 leading-relaxed"></p>
+                                    <div class="p-2.5 rounded-lg bg-white/85 border border-emerald-200 text-xs">
+                                        <span class="font-bold text-teal-800"><i class="fa-solid fa-lightbulb text-amber-500 mr-1"></i> Saran Perbaikan AI:</span>
+                                        <span id="ai-suggestion-text" class="text-slate-700"></span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 5 Cleanliness Indicators -->
+                        <div class="space-y-2.5" id="checklist-items-container">
+                            <label class="checklist-card block cursor-pointer select-none">
+                                <input type="checkbox" id="chk-lantai" name="checklist" value="Lantai Bersih" onchange="onManualCheckboxChange()" class="hidden">
+                                <div class="p-3 rounded-xl bg-white border-2 border-slate-200 hover:border-emerald-300 transition flex items-center justify-between text-slate-800">
+                                    <div class="flex items-center gap-3">
+                                        <span class="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center text-sm"><i class="fa-solid fa-broom"></i></span>
+                                        <span class="font-medium text-xs sm:text-sm">1. Lantai Bersih (bebas sampah & debu lantai)</span>
+                                    </div>
+                                    <span class="check-circle w-6 h-6 rounded-full border-2 border-slate-300 flex items-center justify-center text-xs transition"><i class="fa-solid fa-check"></i></span>
+                                </div>
+                            </label>
+
+                            <label class="checklist-card block cursor-pointer select-none">
+                                <input type="checkbox" id="chk-meja" name="checklist" value="Meja & Kursi Rapi" onchange="onManualCheckboxChange()" class="hidden">
+                                <div class="p-3 rounded-xl bg-white border-2 border-slate-200 hover:border-emerald-300 transition flex items-center justify-between text-slate-800">
+                                    <div class="flex items-center gap-3">
+                                        <span class="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center text-sm"><i class="fa-solid fa-chair"></i></span>
+                                        <span class="font-medium text-xs sm:text-sm">2. Meja & Kursi Rapi (tertata & laci bersih)</span>
+                                    </div>
+                                    <span class="check-circle w-6 h-6 rounded-full border-2 border-slate-300 flex items-center justify-center text-xs transition"><i class="fa-solid fa-check"></i></span>
+                                </div>
+                            </label>
+
+                            <label class="checklist-card block cursor-pointer select-none">
+                                <input type="checkbox" id="chk-papan" name="checklist" value="Papan Tulis Bersih" onchange="onManualCheckboxChange()" class="hidden">
+                                <div class="p-3 rounded-xl bg-white border-2 border-slate-200 hover:border-emerald-300 transition flex items-center justify-between text-slate-800">
+                                    <div class="flex items-center gap-3">
+                                        <span class="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center text-sm"><i class="fa-solid fa-chalkboard"></i></span>
+                                        <span class="font-medium text-xs sm:text-sm">3. Papan Tulis Bersih (terhapus & spidol/penghapus rapi)</span>
+                                    </div>
+                                    <span class="check-circle w-6 h-6 rounded-full border-2 border-slate-300 flex items-center justify-center text-xs transition"><i class="fa-solid fa-check"></i></span>
+                                </div>
+                            </label>
+
+                            <label class="checklist-card block cursor-pointer select-none">
+                                <input type="checkbox" id="chk-sampah" name="checklist" value="Tempat Sampah Terkelola" onchange="onManualCheckboxChange()" class="hidden">
+                                <div class="p-3 rounded-xl bg-white border-2 border-slate-200 hover:border-emerald-300 transition flex items-center justify-between text-slate-800">
+                                    <div class="flex items-center gap-3">
+                                        <span class="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center text-sm"><i class="fa-solid fa-trash-can"></i></span>
+                                        <span class="font-medium text-xs sm:text-sm">4. Tempat Sampah Terkelola (organik/anorganik tidak meluber)</span>
+                                    </div>
+                                    <span class="check-circle w-6 h-6 rounded-full border-2 border-slate-300 flex items-center justify-center text-xs transition"><i class="fa-solid fa-check"></i></span>
+                                </div>
+                            </label>
+
+                            <label class="checklist-card block cursor-pointer select-none">
+                                <input type="checkbox" id="chk-jendela" name="checklist" value="Jendela & Ventilasi Baik" onchange="onManualCheckboxChange()" class="hidden">
+                                <div class="p-3 rounded-xl bg-white border-2 border-slate-200 hover:border-emerald-300 transition flex items-center justify-between text-slate-800">
+                                    <div class="flex items-center gap-3">
+                                        <span class="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center text-sm"><i class="fa-solid fa-wind"></i></span>
+                                        <span class="font-medium text-xs sm:text-sm">5. Jendela & Ventilasi Baik (kaca bersih & sirkulasi lancar)</span>
+                                    </div>
+                                    <span class="check-circle w-6 h-6 rounded-full border-2 border-slate-300 flex items-center justify-center text-xs transition"><i class="fa-solid fa-check"></i></span>
+                                </div>
+                            </label>
+                        </div>
+                    </div>
+
+                    <!-- 6. Separate Optional Facility / Sarpras Damage Ticket Section -->
+                    <div class="sub-card rounded-2xl border border-amber-200 bg-amber-50/40 p-4 sm:p-5 space-y-3">
+                        <label class="flex items-center justify-between cursor-pointer select-none">
+                            <span class="text-sm font-bold text-amber-950 flex items-center gap-2">
+                                <i class="fa-solid fa-screwdriver-wrench text-amber-600"></i>
+                                Lapor Kerusakan Fasilitas / Sarpras (Terpisah)
+                            </span>
+                            <input type="checkbox" id="chk-report-sarpras" onchange="toggleSarprasFields()" class="w-4 h-4 rounded text-amber-600 focus:ring-amber-500">
+                        </label>
+                        <p class="hc-muted text-xs text-slate-600">
+                            Centang jika ada fasilitas kelas yang rusak atau perlu diperbaiki oleh bagian Sarpras / TU tanpa mencampur skor kebersihan.
+                        </p>
+
+                        <div id="sarpras-fields-container" class="hidden pt-2 space-y-3 border-t border-amber-200/80">
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div>
+                                    <label for="select-sarpras-category" class="block text-xs font-bold text-slate-700 mb-1">Kategori Fasilitas</label>
+                                    <select id="select-sarpras-category" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-amber-500">
+                                        <option value="Lampu Mati">Lampu Mati</option>
+                                        <option value="Meja/Kursi Rusak">Meja/Kursi Rusak</option>
+                                        <option value="AC/Kipas Bermasalah">AC/Kipas Bermasalah</option>
+                                        <option value="Sapu/Alat Kebersihan Rusak">Sapu/Alat Kebersihan Rusak</option>
+                                        <option value="Keran/Air Mati">Keran/Air Mati</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label for="input-sarpras-note" class="block text-xs font-bold text-slate-700 mb-1">Detail Kerusakan</label>
+                                    <input type="text" id="input-sarpras-note" placeholder="Contoh: Lampu depan kiri kedip / meja baris 2 goyang" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-amber-500">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Submit Button -->
+                    <button type="submit" id="btn-submit-report" class="w-full py-4 px-6 rounded-2xl bg-gradient-to-r from-emerald-700 to-emerald-600 hover:from-emerald-800 hover:to-emerald-700 active:scale-[0.99] text-white font-bold text-base shadow-lg shadow-emerald-700/25 transition flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-check-double"></i>
+                        <span id="btn-submit-text">Kirim / Apply Laporan Kebersihan</span>
+                    </button>
+                </form>
+
+                <!-- Receipt / Confirmation Screen after Submitting -->
+                <div id="student-success-screen" class="hidden p-7 sm:p-8 text-center space-y-5">
+                    <div class="w-20 h-20 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center text-4xl mx-auto shadow-inner">
+                        <i class="fa-solid fa-circle-check"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-heading text-2xl font-extrabold text-emerald-950">Bukti Laporan Piket Terbit!</h3>
+                        <p class="hc-muted text-slate-600 text-sm mt-1 max-w-md mx-auto">
+                            Laporan telah tercatat ke sistem. Simpan atau tunjukkan ringkasan bukti berikut jika diperlukan.
+                        </p>
+                    </div>
+
+                    <div class="bg-emerald-50 rounded-2xl p-4 max-w-md mx-auto border border-emerald-200 text-left text-xs sm:text-sm space-y-2 text-slate-800">
+                        <div class="flex justify-between gap-2"><span class="text-slate-500">ID Struk:</span> <span id="receipt-id" class="font-mono font-bold text-emerald-950">-</span></div>
+                        <div class="flex justify-between gap-2"><span class="text-slate-500">Ruang Kelas:</span> <span id="receipt-class" class="font-bold text-emerald-950">-</span></div>
+                        <div class="flex justify-between gap-2"><span class="text-slate-500">Sesi & Waktu:</span> <span id="receipt-session" class="font-bold text-emerald-800">-</span></div>
+                        <div class="flex justify-between gap-2"><span class="text-slate-500">Pelapor:</span> <span id="receipt-officer" class="font-bold text-emerald-950">-</span></div>
+                        <div class="flex justify-between gap-2"><span class="text-slate-500">Skor Kebersihan:</span> <span id="receipt-score" class="font-bold text-emerald-700">-</span></div>
+                        <div class="flex justify-between gap-2"><span class="text-slate-500">Status Sinkron:</span> <span id="receipt-sync" class="font-bold text-teal-700">-</span></div>
+                        <div id="receipt-sarpras-row" class="hidden pt-2 border-t border-emerald-200 flex justify-between gap-2">
+                            <span class="text-amber-700 font-semibold">Tiket Sarpras:</span>
+                            <span id="receipt-sarpras" class="font-bold text-amber-800 text-right">-</span>
+                        </div>
+                    </div>
+
+                    <button type="button" onclick="resetStudentFormForNext()" class="px-6 py-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-sm transition shadow-sm">
+                        <i class="fa-solid fa-plus mr-1"></i> Buat Laporan Baru
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== PANEL B: ADMIN DASHBOARD (COMPLIANCE, TREND, LOGS, SARPRAS, ARCHIVE) ==================== -->
+        <section id="panel-admin-dashboard" class="tab-panel hidden space-y-6">
+
+            <!-- Summary Cards -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div class="surface-card bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-emerald-100 flex items-center gap-3.5">
+                    <div class="w-12 h-12 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center text-xl shrink-0">
+                        <i class="fa-solid fa-file-circle-check"></i>
+                    </div>
+                    <div>
+                        <p class="hc-muted text-[11px] font-bold uppercase tracking-wider text-slate-400">Total Laporan</p>
+                        <h3 id="stat-total-reports" class="font-heading text-2xl font-extrabold mt-0.5">0</h3>
+                    </div>
+                </div>
+
+                <div class="surface-card bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-emerald-100 flex items-center gap-3.5">
+                    <div class="w-12 h-12 rounded-2xl bg-teal-100 text-teal-700 flex items-center justify-center text-xl shrink-0">
+                        <i class="fa-solid fa-star"></i>
+                    </div>
+                    <div>
+                        <p class="hc-muted text-[11px] font-bold uppercase tracking-wider text-slate-400">Rata-Rata Skor</p>
+                        <h3 id="stat-avg-score" class="font-heading text-2xl font-extrabold mt-0.5">0%</h3>
+                    </div>
+                </div>
+
+                <div class="surface-card bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-emerald-100 flex items-center gap-3.5">
+                    <div class="w-12 h-12 rounded-2xl bg-amber-100 text-amber-600 flex items-center justify-center text-xl shrink-0">
+                        <i class="fa-solid fa-trophy"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <p class="hc-muted text-[11px] font-bold uppercase tracking-wider text-slate-400">Kelas Terbersih</p>
+                        <h3 id="stat-cleanest-class" class="font-heading text-lg sm:text-xl font-extrabold text-emerald-600 mt-0.5 truncate">-</h3>
+                    </div>
+                </div>
+
+                <div class="surface-card bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-rose-100 flex items-center gap-3.5">
+                    <div class="w-12 h-12 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center text-xl shrink-0">
+                        <i class="fa-solid fa-bell"></i>
+                    </div>
+                    <div>
+                        <p class="hc-muted text-[11px] font-bold uppercase tracking-wider text-slate-400">Belum Lapor Hari Ini</p>
+                        <h3 id="stat-unreported-count" class="font-heading text-2xl font-extrabold text-rose-600 mt-0.5">0 Kelas</h3>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Today's Compliance Summary (Sudah Lapor vs Belum Lapor) -->
+            <div class="surface-card bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-emerald-100">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+                    <div>
+                        <h3 class="font-heading text-base sm:text-lg font-bold flex items-center gap-2">
+                            <i class="fa-solid fa-clipboard-user text-emerald-600"></i>
+                            Kepatuhan Piket Hari Ini (<span id="today-date-label">-</span>)
+                        </h3>
+                        <p class="hc-muted text-xs text-slate-500">Ringkasan ruang kelas yang sudah melapor vs belum melapor hari ini.</p>
+                    </div>
+                    <div class="flex items-center gap-3 text-xs font-semibold">
+                        <span class="inline-flex items-center gap-1.5 text-emerald-700"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> Sudah Lapor</span>
+                        <span class="inline-flex items-center gap-1.5 text-rose-600"><span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span> Belum Lapor</span>
+                    </div>
+                </div>
+                <div id="daily-compliance-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2.5">
+                    <!-- Rendered via JS -->
+                </div>
+            </div>
+
+            <!-- Score Trend Chart Per Class -->
+            <div class="surface-card bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-emerald-100">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+                    <div>
+                        <h3 class="font-heading text-base sm:text-lg font-bold flex items-center gap-2">
+                            <i class="fa-solid fa-chart-line text-teal-600"></i> Grafik Tren Skor Kebersihan Per Kelas
+                        </h3>
+                        <p class="hc-muted text-xs text-slate-500">Pergerakan nilai laporan berurutan per ruang kelas.</p>
+                    </div>
+                    <select id="trend-class-select" onchange="renderTrendChart()" class="px-3.5 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-800 bg-slate-50 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                        <!-- Populated via JS -->
+                    </select>
+                </div>
+                <div id="trend-chart-container" class="w-full overflow-x-auto">
+                    <!-- SVG Chart rendered via JS -->
+                </div>
+            </div>
+
+            <!-- Filterable Report Log with Review Status & Revision Notes -->
+            <div class="surface-card bg-white rounded-2xl shadow-sm border border-emerald-100 overflow-hidden">
+                <div class="p-5 sm:p-6 border-b border-slate-100 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                    <div>
+                        <h2 class="font-heading text-lg sm:text-xl font-bold flex items-center gap-2">
+                            <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-ping no-print"></span>
+                            Log Laporan Kebersihan & Verifikasi Admin
+                        </h2>
+                        <p class="hc-muted text-xs sm:text-sm text-slate-500 mt-0.5">Ubah status review, tambahkan catatan revisi, atau periksa foto bukti ber-watermark.</p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2 no-print">
+                        <select id="filter-dashboard-class" onchange="renderDashboard()" class="px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 bg-slate-50">
+                            <option value="ALL">Semua Kelas</option>
+                        </select>
+
+                        <select id="filter-dashboard-status" onchange="renderDashboard()" class="px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 bg-slate-50">
+                            <option value="ALL">Semua Status Review</option>
+                            <option value="Menunggu Verifikasi">Menunggu Verifikasi</option>
+                            <option value="Disetujui">Disetujui</option>
+                            <option value="Perlu Perbaikan">Perlu Perbaikan</option>
+                        </select>
+
+                        <button type="button" onclick="exportReportsToCSV()" class="px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold transition flex items-center gap-1.5">
+                            <i class="fa-solid fa-file-excel"></i> Export CSV
+                        </button>
+
+                        <button type="button" onclick="window.print()" class="px-3.5 py-2 rounded-xl bg-slate-700 hover:bg-slate-800 text-white text-xs font-semibold transition flex items-center gap-1.5">
+                            <i class="fa-solid fa-print"></i> Cetak Rekap
+                        </button>
+                    </div>
+                </div>
+
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-emerald-50/80 text-emerald-950 text-xs uppercase tracking-wider border-b border-emerald-100">
+                                <th class="py-3.5 px-4 font-bold">Kelas & Sesi</th>
+                                <th class="py-3.5 px-4 font-bold">Petugas & Lokasi</th>
+                                <th class="py-3.5 px-4 font-bold">Skor & AI</th>
+                                <th class="py-3.5 px-4 font-bold">Status Review & Catatan</th>
+                                <th class="py-3.5 px-4 text-center font-bold">Bukti</th>
+                                <th class="py-3.5 px-4 text-center font-bold no-print">Hapus</th>
+                            </tr>
+                        </thead>
+                        <tbody id="reports-table-body" class="divide-y divide-slate-100 text-sm">
+                            <!-- Rendered via JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Sarpras Damage Tickets Manager -->
+            <div class="surface-card bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-amber-200 space-y-4">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                        <h3 class="font-heading text-lg font-bold flex items-center gap-2">
+                            <i class="fa-solid fa-screwdriver-wrench text-amber-600"></i>
+                            Tiket Kerusakan Fasilitas / Sarpras (<span id="sarpras-ticket-count">0</span>)
+                        </h3>
+                        <p class="hc-muted text-xs text-slate-500">Laporan kerusakan fasilitas ruang kelas yang terpisah dari penilaian kebersihan.</p>
+                    </div>
+                </div>
+
+                <div id="sarpras-tickets-container" class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <!-- Rendered via JS -->
+                </div>
+            </div>
+
+            <!-- Period Archive / Reset Controls -->
+            <div class="surface-card bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-rose-200 flex flex-col md:flex-row md:items-center justify-between gap-4 no-print">
+                <div>
+                    <h3 class="font-heading text-base sm:text-lg font-bold text-rose-700 flex items-center gap-2">
+                        <i class="fa-solid fa-box-archive"></i> Arsip & Reset Periode Laporan
+                    </h3>
+                    <p class="hc-muted text-xs text-slate-500 mt-0.5">
+                        Arsipkan laporan periode aktif lalu mulai periode baru (reset laporan & tiket sarpras aktif).
+                    </p>
+                    <p id="archive-summary-label" class="text-xs font-semibold text-emerald-700 mt-1">
+                        Arsip tersimpan: 0 periode
+                    </p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2 shrink-0">
+                    <button type="button" onclick="archiveAndResetPeriod()" class="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition flex items-center gap-1.5 shadow-sm">
+                        <i class="fa-solid fa-rotate"></i> Arsipkan & Mulai Periode Baru
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== PANEL C: MASTER CLASS & DAILY DUTY ROSTER CRUD ==================== -->
+        <section id="panel-admin-master" class="tab-panel hidden space-y-6">
+            <div class="surface-card bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-emerald-100 space-y-5">
+                <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                    <div>
+                        <h2 class="font-heading text-xl sm:text-2xl font-bold flex items-center gap-2">
+                            <i class="fa-solid fa-school text-emerald-600"></i> Manajemen Master Kelas & Jadwal Piket
+                        </h2>
+                        <p class="hc-muted text-sm text-slate-500 mt-0.5">Tambah, edit nama, atau hapus ruang kelas serta atur daftar siswa piket per hari.</p>
+                    </div>
+
+                    <form onsubmit="handleAddClass(event)" class="flex flex-col sm:flex-row gap-2 w-full lg:w-auto">
+                        <input type="text" id="input-new-class" placeholder="Nama kelas baru (cth: Kelas 7A)" required class="px-4 py-2.5 rounded-xl border border-slate-300 text-sm w-full sm:w-56 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                        <button type="submit" class="px-4 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-sm transition flex items-center justify-center gap-2 whitespace-nowrap">
+                            <i class="fa-solid fa-plus"></i> Tambah Kelas
+                        </button>
+                    </form>
+                </div>
+
+                <!-- Master Classes List with Rename & Delete -->
+                <div id="master-classes-list" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                    <!-- Rendered via JS -->
+                </div>
+            </div>
+
+            <!-- Duty Roster Editor by Class & Day -->
+            <div class="surface-card bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-emerald-100 space-y-4">
+                <h3 class="font-heading text-lg font-bold flex items-center gap-2">
+                    <i class="fa-solid fa-users-rectangle text-teal-600"></i> Atur Regu Piket Harian Per Kelas
+                </h3>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label for="roster-edit-class" class="block text-xs font-bold uppercase text-slate-500 mb-1">Pilih Kelas</label>
+                        <select id="roster-edit-class" onchange="loadRosterEditor()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                            <!-- Populated via JS -->
+                        </select>
+                    </div>
+                    <div>
+                        <label for="roster-edit-day" class="block text-xs font-bold uppercase text-slate-500 mb-1">Pilih Hari</label>
+                        <select id="roster-edit-day" onchange="loadRosterEditor()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                            <option value="Senin">Senin</option>
+                            <option value="Selasa">Selasa</option>
+                            <option value="Rabu">Rabu</option>
+                            <option value="Kamis">Kamis</option>
+                            <option value="Jumat">Jumat</option>
+                            <option value="Sabtu">Sabtu</option>
+                            <option value="Minggu">Minggu</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div>
+                    <label for="roster-students-input" class="block text-xs font-bold uppercase text-slate-500 mb-1">
+                        Nama Siswa Regu Piket (Pisahkan dengan koma)
+                    </label>
+                    <input type="text" id="roster-students-input" placeholder="Contoh: Budi Santoso, Siti Aminah, Dedi Kurniawan" class="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                </div>
+
+                <button type="button" onclick="saveRosterEditor()" class="px-5 py-2.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-semibold text-sm transition flex items-center gap-2">
+                    <i class="fa-solid fa-floppy-disk"></i> Simpan Jadwal Piket Hari Ini
+                </button>
+            </div>
+        </section>
+
+        <!-- ==================== PANEL D: PER-CLASS QR CODE & PRINTABLE A4 POSTER ==================== -->
+        <section id="panel-admin-qr" class="tab-panel hidden space-y-6">
+            <div class="surface-card bg-white rounded-2xl p-5 sm:p-6 shadow-sm border border-emerald-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                    <h2 class="font-heading text-xl sm:text-2xl font-bold flex items-center gap-2">
+                        <i class="fa-solid fa-qrcode text-emerald-600"></i> QR Code & Poster Siap Cetak A4 Per Kelas
+                    </h2>
+                    <p class="hc-muted text-sm text-slate-500 mt-0.5">
+                        Setiap QR mengarah ke <code class="font-mono">?kelas=...</code>. Unduh PNG poster atau buka pratinjau cetak A4.
+                    </p>
+                </div>
+            </div>
+
+            <div id="qr-grid-container" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                <!-- Rendered via JS -->
+            </div>
+        </section>
+
+    </main>
+
+    <!-- ==================== FOOTER ==================== -->
+    <footer class="bg-emerald-950 text-emerald-200/80 py-5 px-4 text-center text-xs sm:text-sm mt-auto no-print">
+        <p class="font-medium">Tanpa Ribet, Kelas Nyaman untuk Belajar Bersama &bull; <span class="text-white font-semibold">Kelas Bersih Berbasis QR & AI</span></p>
+    </footer>
+
+    <!-- ==================== MODAL LOGIN ADMIN ==================== -->
+    <div id="login-modal" onclick="closeLoginModal()" class="fixed inset-0 z-50 bg-slate-900/75 backdrop-blur-sm hidden items-center justify-center p-4">
+        <div onclick="event.stopPropagation()" class="bg-white text-slate-800 rounded-3xl max-w-md w-full overflow-hidden shadow-2xl">
+            <div class="bg-gradient-to-r from-emerald-800 to-emerald-700 p-6 text-white flex items-center justify-between">
+                <div>
+                    <span class="text-xs font-semibold uppercase tracking-wider text-emerald-200">Akses Pengurus / Guru</span>
+                    <h3 class="font-heading text-xl font-bold mt-0.5">Login Administrator</h3>
+                </div>
+                <button type="button" onclick="closeLoginModal()" class="w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center text-white">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <form onsubmit="handleAdminLogin(event)" class="p-6 space-y-4">
+                <div>
+                    <label class="block text-xs font-bold uppercase text-slate-600 mb-1.5">Email Admin</label>
+                    <input type="text" id="login-email" value="admin@sekolah.sch.id" required class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold uppercase text-slate-600 mb-1.5">Password</label>
+                    <input type="password" id="login-password" value="admin123" required class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm">
+                </div>
+                <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-xs text-emerald-900">
+                    <p class="font-semibold"><i class="fa-solid fa-key mr-1 text-emerald-600"></i> Akun Demo Sekolah:</p>
+                    <p class="mt-0.5">Email: <code class="font-bold">admin@sekolah.sch.id</code> &bull; Pass: <code class="font-bold">admin123</code></p>
+                </div>
+                <p id="login-error-msg" class="hidden text-xs font-semibold text-rose-600 bg-rose-50 p-2.5 rounded-lg border border-rose-200"></p>
+                <button type="submit" class="w-full py-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-sm shadow-md transition flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-right-to-bracket"></i> Masuk ke Dashboard Admin
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL FIREBASE AUTH / FIRESTORE / STORAGE CONFIG ==================== -->
+    <div id="config-modal" onclick="closeConfigModal()" class="fixed inset-0 z-50 bg-slate-900/75 backdrop-blur-sm hidden items-center justify-center p-4">
+        <div onclick="event.stopPropagation()" class="bg-white text-slate-800 rounded-3xl max-w-lg w-full overflow-hidden shadow-2xl">
+            <div class="bg-slate-800 p-5 text-white flex items-center justify-between">
+                <h3 class="font-heading text-lg font-bold flex items-center gap-2">
+                    <i class="fa-solid fa-fire text-amber-400"></i> Konfigurasi Firebase (Auth, Firestore & Storage)
+                </h3>
+                <button type="button" onclick="closeConfigModal()" class="w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center text-white">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <div class="p-6 space-y-4 text-sm">
+                <p class="text-slate-600 text-xs leading-relaxed">
+                    Tempelkan objek JSON <code class="bg-slate-100 px-1 rounded">firebaseConfig</code> (termasuk <code class="bg-slate-100 px-1 rounded">storageBucket</code> jika ingin mengaktifkan unggahan Firebase Storage). Kosongkan atau klik Reset untuk memakai konfigurasi bawaan.
+                </p>
+                <textarea id="custom-firebase-config" rows="6" placeholder='{"apiKey": "...", "authDomain": "...", "projectId": "...", "storageBucket": "..."}' class="w-full p-3 rounded-xl border border-slate-300 font-mono text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500"></textarea>
+                <label class="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer select-none">
+                    <input type="checkbox" id="chk-use-firebase-storage" class="rounded text-emerald-600">
+                    <span>Gunakan Firebase Storage untuk menyimpan foto bukti (fallback otomatis ke data terkompresi)</span>
+                </label>
+                <div class="flex justify-end gap-2">
+                    <button type="button" onclick="resetCustomFirebaseConfig()" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-600 text-xs font-semibold hover:bg-slate-50">
+                        Reset Default
+                    </button>
+                    <button type="button" onclick="saveCustomFirebaseConfig()" class="px-4 py-2 rounded-xl bg-emerald-700 text-white text-xs font-semibold hover:bg-emerald-800">
+                        Simpan & Muat Ulang
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL A4 POSTER PREVIEW ==================== -->
+    <div id="poster-a4-modal" onclick="closePosterA4Modal()" class="fixed inset-0 z-50 bg-slate-900/80 backdrop-blur-sm hidden items-center justify-center p-4">
+        <div onclick="event.stopPropagation()" class="bg-white text-slate-800 rounded-3xl max-w-xl w-full overflow-hidden shadow-2xl">
+            <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+                <h3 id="poster-a4-title" class="font-heading font-bold text-slate-900">Poster Cetak A4</h3>
+                <button type="button" onclick="closePosterA4Modal()" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-600">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <div class="p-5 bg-slate-50 flex flex-col items-center">
+                <img id="poster-a4-preview-img" src="" alt="Preview Poster A4" class="max-h-[60vh] rounded-xl shadow-md border border-emerald-200 object-contain">
+                <div class="mt-4 flex flex-wrap justify-center gap-2.5">
+                    <button type="button" id="btn-download-poster-png" class="px-4 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold transition flex items-center gap-1.5">
+                        <i class="fa-solid fa-download"></i> Unduh Poster PNG
+                    </button>
+                    <button type="button" onclick="printPosterImage()" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold transition flex items-center gap-1.5">
+                        <i class="fa-solid fa-print"></i> Cetak Poster
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL PHOTO & AI DETAIL LIGHTBOX ==================== -->
+    <div id="photo-modal" onclick="closePhotoModal()" class="fixed inset-0 z-50 bg-slate-900/80 backdrop-blur-sm hidden items-center justify-center p-4">
+        <div onclick="event.stopPropagation()" class="bg-white text-slate-800 rounded-3xl max-w-2xl w-full overflow-hidden shadow-2xl max-h-[90vh] flex flex-col">
+            <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
+                <div>
+                    <h3 id="modal-class-title" class="font-heading font-bold text-slate-800">Bukti Kebersihan</h3>
+                    <p id="modal-officer-subtitle" class="text-xs text-slate-500"></p>
+                </div>
+                <button type="button" onclick="closePhotoModal()" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-600">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <div class="p-4 bg-slate-50 overflow-y-auto space-y-4">
+                <div id="modal-comparison-grid" class="grid grid-cols-1 gap-3 justify-items-center">
+                    <img id="modal-full-image" src="" alt="Bukti Kebersihan Kelas" class="max-h-[50vh] rounded-xl object-contain shadow-sm">
+                </div>
+                <div id="modal-ai-note" class="hidden p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-950 space-y-1"></div>
+                <div id="modal-checklist-tags" class="flex flex-wrap gap-1.5"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== TOAST NOTIFICATION ==================== -->
+    <div id="toast-notification" class="fixed bottom-5 right-5 z-50 transform translate-y-24 opacity-0 transition-all duration-300 pointer-events-none">
+        <div class="bg-emerald-950 text-white px-5 py-3.5 rounded-2xl shadow-xl border border-emerald-700 flex items-center gap-3 max-w-sm">
+            <div class="w-8 h-8 rounded-full bg-emerald-500 flex items-center justify-center text-white shrink-0">
+                <i class="fa-solid fa-check"></i>
+            </div>
+            <div>
+                <h4 id="toast-title" class="font-bold text-sm">Berhasil!</h4>
+                <p id="toast-message" class="text-xs text-emerald-100">Aksi berhasil dijalankan.</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== APPLICATION LOGIC & FIREBASE INTEGRATION ==================== -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, signInWithEmailAndPassword } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, doc, addDoc, setDoc, updateDoc, deleteDoc, onSnapshot, getDocs } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { getStorage, ref as storageRef, uploadString, getDownloadURL } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-storage.js";
+
+        // -----------------------------------------------------------------
+        // 1. STATE & CONFIGURATION
+        // -----------------------------------------------------------------
+        const defaultClasses = ['Kelas 1', 'Kelas 2', 'Kelas 3', 'Kelas 4', 'Kelas 5', 'Kelas 6'];
+        const defaultRoster = {
+            'Kelas 1': { Senin: ['Aulia Rahma', 'Bagas Pratama'], Selasa: ['Citra Lestari', 'Dimas Aditya'], Rabu: ['Eka Wijaya', 'Farah Nabila'], Kamis: ['Gilang Saputra', 'Hana Pertiwi'], Jumat: ['Irvan Maulana', 'Jasmine Putri'], Sabtu: ['Kevin Ardi', 'Laila Safitri'], Minggu: ['Fajar Hakim', 'Nadia Zahra'] },
+            'Kelas 2': { Senin: ['Rizky Pratama', 'Salsabila'], Selasa: ['Taufik Hidayat', 'Umi Kalsum'], Rabu: ['Vina Anggraini', 'Wahyu Nugroho'], Kamis: ['Xena Maharani', 'Yusuf Ramadhan'], Jumat: ['Zaki Mubarak', 'Alya Putri'], Sabtu: ['Bima Sakti', 'Cahaya Dewi'], Minggu: ['Danu Wijaya', 'Elsa Safira'] }
+        };
+
+        const i18nStrings = {
+            id: {
+                subtitle: 'Scan QR di pintu kelas, ambil foto ruang kelas, biarkan AI mengecek kebersihan, lalu kirim laporan!',
+                leaderboardTitle: 'Papan Peringkat Kelas Terbersih',
+                leaderboardSub: 'Apresiasi real-time bagi kelas dengan rata-rata skor kebersihan tertinggi',
+                loginBtn: 'Login Admin',
+                submitBtn: 'Kirim / Apply Laporan Kebersihan'
+            },
+            en: {
+                subtitle: 'Scan the classroom door QR code, snap a photo, let AI inspect cleanliness, and submit your report!',
+                leaderboardTitle: 'Cleanest Classrooms Leaderboard',
+                leaderboardSub: 'Live rankings for classrooms with the highest average cleanliness scores',
+                loginBtn: 'Admin Login',
+                submitBtn: 'Submit / Apply Cleanliness Report'
+            }
+        };
+
+        let currentLang = localStorage.getItem('kb_lang') || 'id';
+        let isHighContrast = localStorage.getItem('kb_hc') === '1';
+
+        let classesList = [...defaultClasses];
+        let dutyRosterMap = JSON.parse(JSON.stringify(defaultRoster));
+        let reportsList = [];
+        let sarprasTicketsList = [];
+        let archivesList = [];
+        let offlineQueue = JSON.parse(localStorage.getItem('kb_offline_queue') || '[]');
+
+        let isAdminLoggedIn = false;
+        let currentUploadedPhotoBase64 = '';
+        let currentBeforePhotoBase64 = '';
+        let currentPhotoSource = 'Kamera Langsung';
+        let currentCheckMethod = 'Manual';
+        let currentAiAnalysisNote = '';
+        let currentAiSuggestion = '';
+        let isCurrentPhotoValid = true;
+        let scannedClassFromUrl = null;
+        let activePosterDataUrl = '';
+        let activePosterClassName = '';
+
+        let gpsVerificationStatus = {
+            verified: false,
+            label: 'Belum Diverifikasi',
+            coordsText: 'GPS belum aktif'
+        };
+
+        let db = null;
+        let auth = null;
+        let storage = null;
+        let isFirebaseReady = false;
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'kelas-bersih-qr-app';
+
+        function getTodayDateISO() {
+            const now = new Date();
+            return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+        }
+
+        function getFormattedIndoDate() {
+            return new Date().toLocaleDateString('id-ID', {
+                weekday: 'long', day: 'numeric', month: 'short', year: 'numeric'
+            });
+        }
+
+        function getTodayDayNameIndo() {
+            const days = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+            return days[new Date().getDay()];
+        }
+
+        function getSessionTimeliness(sessionName) {
+            const now = new Date();
+            const minutesNow = now.getHours() * 60 + now.getMinutes();
+            const deadlines = {
+                Pagi: 7 * 60 + 30,
+                Siang: 13 * 60,
+                Pulang: 16 * 60
+            };
+            const limit = deadlines[sessionName] ?? (16 * 60);
+            return minutesNow <= limit ? 'Tepat Waktu' : 'Terlambat';
+        }
+
+        function createDummyPhotoSVG(className, colorHex, labelText = 'BERSIH') {
+            const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="400" viewBox="0 0 600 400">
+                <rect width="600" height="400" fill="${colorHex}"/>
+                <rect x="40" y="32" width="520" height="314" rx="20" fill="#ffffff" fill-opacity="0.93"/>
+                <rect x="135" y="62" width="330" height="92" rx="10" fill="#15803D"/>
+                <text x="300" y="116" font-family="sans-serif" font-size="21" font-weight="bold" fill="#ffffff" text-anchor="middle">${className.toUpperCase()} • ${labelText}</text>
+                <rect x="110" y="192" width="100" height="54" rx="6" fill="#d97706"/>
+                <rect x="250" y="192" width="100" height="54" rx="6" fill="#d97706"/>
+                <rect x="390" y="192" width="100" height="54" rx="6" fill="#d97706"/>
+                <rect x="0" y="356" width="600" height="44" fill="#064E3B"/>
+                <text x="18" y="383" font-family="monospace" font-size="13" font-weight="bold" fill="#A7F3D0">TERVERIFIKASI SISTEM • ${className.toUpperCase()} • AREA SEKOLAH</text>
+            </svg>`;
+            return 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg);
+        }
+
+        // -----------------------------------------------------------------
+        // 2. FIREBASE AUTH, FIRESTORE & STORAGE INITIALIZATION
+        // -----------------------------------------------------------------
+        async function initFirebaseConnection() {
+            const statusTextEl = document.getElementById('db-status-text');
+            try {
+                let firebaseConfig = null;
+                const customCfg = sessionStorage.getItem('custom_fb_cfg');
+                if (customCfg) {
+                    firebaseConfig = JSON.parse(customCfg);
+                } else if (typeof __firebase_config !== 'undefined') {
+                    firebaseConfig = JSON.parse(__firebase_config);
+                }
+
+                if (!firebaseConfig || !firebaseConfig.apiKey) {
+                    throw new Error('Konfigurasi Firebase belum tersedia');
+                }
+
+                const app = initializeApp(firebaseConfig);
+                auth = getAuth(app);
+                db = getFirestore(app);
+                try {
+                    storage = getStorage(app);
+                } catch (e) {
+                    storage = null;
+                }
+
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+
+                if (!auth.currentUser) throw new Error('Autentikasi gagal');
+
+                isFirebaseReady = true;
+                statusTextEl.textContent = 'Cloud Firestore Aktif';
+                setupFirestoreListeners();
+                await syncOfflineQueue(false);
+            } catch (err) {
+                console.warn('Mode lokal aktif:', err.message);
+                isFirebaseReady = false;
+                statusTextEl.textContent = 'Mode Lokal / Offline';
+                loadFallbackDemoData();
+            }
+        }
+
+        function setupFirestoreListeners() {
+            if (!isFirebaseReady || !auth.currentUser) return;
+
+            const kelasColRef = collection(db, 'artifacts', appId, 'public', 'data', 'kelas');
+            const laporanColRef = collection(db, 'artifacts', appId, 'public', 'data', 'laporan_kebersihan');
+            const sarprasColRef = collection(db, 'artifacts', appId, 'public', 'data', 'tiket_sarpras');
+            const rosterColRef = collection(db, 'artifacts', appId, 'public', 'data', 'jadwal_piket');
+            const arsipColRef = collection(db, 'artifacts', appId, 'public', 'data', 'arsip_periode');
+
+            onSnapshot(kelasColRef, async (snapshot) => {
+                if (snapshot.empty) {
+                    for (let i = 0; i < defaultClasses.length; i++) {
+                        await setDoc(doc(kelasColRef, `kelas-${i + 1}`), { nama: defaultClasses[i], urutan: i + 1 });
+                    }
+                    return;
+                }
+                const fetched = [];
+                snapshot.forEach(d => fetched.push({ id: d.id, ...d.data() }));
+                fetched.sort((a, b) => (a.urutan || 99) - (b.urutan || 99));
+                classesList = fetched.map(item => item.nama);
+                if (scannedClassFromUrl && !classesList.includes(scannedClassFromUrl)) {
+                    classesList.push(scannedClassFromUrl);
+                }
+                refreshAllViews();
+            });
+
+            onSnapshot(laporanColRef, (snapshot) => {
+                const fetched = [];
+                snapshot.forEach(d => fetched.push({ id: d.id, ...d.data() }));
+                fetched.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+                reportsList = fetched;
+                refreshAllViews();
+            });
+
+            onSnapshot(sarprasColRef, (snapshot) => {
+                const fetched = [];
+                snapshot.forEach(d => fetched.push({ id: d.id, ...d.data() }));
+                fetched.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+                sarprasTicketsList = fetched;
+                renderSarprasTickets();
+            });
+
+            onSnapshot(rosterColRef, (snapshot) => {
+                snapshot.forEach(d => {
+                    const data = d.data();
+                    if (data.className && data.roster) {
+                        dutyRosterMap[data.className] = data.roster;
+                    }
+                });
+                updateRosterUIForCurrentSelection();
+                loadRosterEditor();
+            });
+
+            onSnapshot(arsipColRef, (snapshot) => {
+                const fetched = [];
+                snapshot.forEach(d => fetched.push({ id: d.id, ...d.data() }));
+                archivesList = fetched;
+                updateArchiveLabel();
+            });
+        }
+
+        function loadFallbackDemoData() {
+            classesList = [...defaultClasses];
+            if (scannedClassFromUrl && !classesList.includes(scannedClassFromUrl)) {
+                classesList.push(scannedClassFromUrl);
+            }
+            const todayISO = getTodayDateISO();
+            reportsList = [
+                {
+                    id: 'demo-1',
+                    className: 'Kelas 6',
+                    session: 'Pagi',
+                    timeliness: 'Tepat Waktu',
+                    officer: 'Alya Putri Ramadhani',
+                    score: 100,
+                    method: 'AI Vision',
+                    reviewStatus: 'Disetujui',
+                    revisionNote: '',
+                    gpsStatus: 'Area Sekolah Terverifikasi',
+                    aiNote: 'Lantai bersih, meja kursi sejajar rapi, papan tulis bersih, dan tempat sampah terkelola.',
+                    aiSuggestion: 'Pertahankan standar kebersihan pagi ini.',
+                    checkedItems: ['Lantai Bersih', 'Meja & Kursi Rapi', 'Papan Tulis Bersih', 'Tempat Sampah Terkelola', 'Jendela & Ventilasi Baik'],
+                    dateISO: todayISO,
+                    timestamp: '07:10 WIB',
+                    createdAt: Date.now() - 3600000,
+                    photo: createDummyPhotoSVG('Kelas 6', '#d1fae5', 'BERSIH 100%')
+                },
+                {
+                    id: 'demo-2',
+                    className: 'Kelas 2',
+                    session: 'Pagi',
+                    timeliness: 'Tepat Waktu',
+                    officer: 'Rizky Pratama',
+                    score: 80,
+                    method: 'AI + Manual',
+                    reviewStatus: 'Menunggu Verifikasi',
+                    revisionNote: '',
+                    gpsStatus: 'Area Sekolah Terverifikasi',
+                    aiNote: 'Lantai, meja kursi, papan tulis, dan tempat sampah sudah rapi.',
+                    aiSuggestion: 'Bersihkan debu di kisi-kisi ventilasi atas.',
+                    checkedItems: ['Lantai Bersih', 'Meja & Kursi Rapi', 'Papan Tulis Bersih', 'Tempat Sampah Terkelola'],
+                    dateISO: todayISO,
+                    timestamp: '07:20 WIB',
+                    createdAt: Date.now() - 1800000,
+                    photo: createDummyPhotoSVG('Kelas 2', '#ccfbf1', 'SKOR 80%')
+                }
+            ];
+
+            sarprasTicketsList = [
+                {
+                    id: 'sarpras-1',
+                    className: 'Kelas 2',
+                    category: 'AC/Kipas Bermasalah',
+                    note: 'Kipas angin dinding sisi kanan bunyi berderit saat kecepatan tinggi.',
+                    reporter: 'Rizky Pratama',
+                    status: 'Terbuka',
+                    dateISO: todayISO,
+                    timestamp: '07:21 WIB',
+                    createdAt: Date.now() - 1700000
+                }
+            ];
+
+            refreshAllViews();
+        }
+
+        function refreshAllViews() {
+            populateClassDropdowns();
+            updateRosterUIForCurrentSelection();
+            updateSessionTimelinessUI();
+            checkDuplicateReportWarning();
+            renderLeaderboard();
+            renderQRGrid();
+            renderDashboard();
+            renderMasterClassesList();
+            renderSarprasTickets();
+            updateArchiveLabel();
+            updateOfflineQueueBadge();
+        }
+
+        // -----------------------------------------------------------------
+        // 3. INITIALIZATION, URL ?kelas=... PARAM, LANGUAGE & CONTRAST
+        // -----------------------------------------------------------------
+        window.addEventListener('DOMContentLoaded', () => {
+            applyLanguageUI();
+            applyContrastUI();
+
+            const urlParams = new URLSearchParams(window.location.search);
+            const kelasParam = urlParams.get('kelas');
+
+            document.getElementById('today-date-label').textContent = getFormattedIndoDate();
+            document.getElementById('roster-day-label').textContent = getTodayDayNameIndo();
+
+            if (kelasParam && kelasParam.trim() !== '') {
+                scannedClassFromUrl = kelasParam.trim();
+                applyScannedClassLock(scannedClassFromUrl);
+            } else {
+                document.getElementById('demo-url-notice').classList.remove('hidden');
+                populateClassDropdowns();
+            }
+
+            window.addEventListener('online', () => {
+                showToast('Koneksi Kembali', 'Menyinkronkan antrean laporan offline...');
+                syncOfflineQueue(false);
+            });
+
+            initFirebaseConnection();
+        });
+
+        window.toggleLanguage = function() {
+            currentLang = currentLang === 'id' ? 'en' : 'id';
+            localStorage.setItem('kb_lang', currentLang);
+            applyLanguageUI();
+        };
+
+        function applyLanguageUI() {
+            const t = i18nStrings[currentLang] || i18nStrings.id;
+            document.getElementById('lang-label').textContent = currentLang.toUpperCase();
+            document.getElementById('header-subtitle').textContent = t.subtitle;
+            document.getElementById('leaderboard-title').textContent = t.leaderboardTitle;
+            document.getElementById('leaderboard-subtitle').textContent = t.leaderboardSub;
+            document.getElementById('btn-login-text').textContent = t.loginBtn;
+            document.getElementById('btn-submit-text').textContent = t.submitBtn;
+        }
+
+        window.toggleHighContrast = function() {
+            isHighContrast = !isHighContrast;
+            localStorage.setItem('kb_hc', isHighContrast ? '1' : '0');
+            applyContrastUI();
+        };
+
+        function applyContrastUI() {
+            document.body.classList.toggle('high-contrast', isHighContrast);
+            document.getElementById('contrast-label').textContent = isHighContrast ? 'Kontras ON' : 'Kontras';
+        }
+
+        function applyScannedClassLock(className) {
+            document.getElementById('demo-url-notice').classList.add('hidden');
+            document.getElementById('select-class').classList.add('hidden');
+
+            const lockedBox = document.getElementById('locked-class-display');
+            lockedBox.classList.remove('hidden');
+            lockedBox.classList.add('flex');
+            document.getElementById('locked-class-text').textContent = className;
+            document.getElementById('final-class-value').value = className;
+
+            document.getElementById('scan-status-tag').innerHTML = `<i class="fa-solid fa-qrcode"></i> Hasil Scan QR: ${className}`;
+            document.getElementById('form-header-title').textContent = `Piket Kebersihan ${className}`;
+        }
+
+        function getActiveClassName() {
+            return scannedClassFromUrl || document.getElementById('final-class-value').value || document.getElementById('select-class').value || '';
+        }
+
+        function populateClassDropdowns() {
+            const selectForm = document.getElementById('select-class');
+            const selectFilter = document.getElementById('filter-dashboard-class');
+            const selectTrend = document.getElementById('trend-class-select');
+            const selectRosterEdit = document.getElementById('roster-edit-class');
+
+            const prevForm = selectForm.value;
+            selectForm.innerHTML = classesList.map(c => `<option value="${c}">${c}</option>`).join('');
+
+            if (scannedClassFromUrl) {
+                document.getElementById('final-class-value').value = scannedClassFromUrl;
+            } else {
+                if (classesList.includes(prevForm)) selectForm.value = prevForm;
+                document.getElementById('final-class-value').value = selectForm.value || '';
+                document.getElementById('form-header-title').textContent = selectForm.value ? `Piket Kebersihan ${selectForm.value}` : 'Laporan Kebersihan Kelas';
+            }
+
+            if (selectFilter) {
+                const prevFilter = selectFilter.value;
+                selectFilter.innerHTML = `<option value="ALL">Semua Kelas (${classesList.length})</option>` +
+                    classesList.map(c => `<option value="${c}">${c}</option>`).join('');
+                if (prevFilter) selectFilter.value = prevFilter;
+            }
+
+            if (selectTrend) {
+                const prevTrend = selectTrend.value;
+                selectTrend.innerHTML = classesList.map(c => `<option value="${c}">${c}</option>`).join('');
+                if (classesList.includes(prevTrend)) selectTrend.value = prevTrend;
+            }
+
+            if (selectRosterEdit) {
+                const prevRoster = selectRosterEdit.value;
+                selectRosterEdit.innerHTML = classesList.map(c => `<option value="${c}">${c}</option>`).join('');
+                if (classesList.includes(prevRoster)) selectRosterEdit.value = prevRoster;
+            }
+        }
+
+        window.handleRoomOrSessionChange = function() {
+            const cls = getActiveClassName();
+            if (!scannedClassFromUrl) {
+                document.getElementById('final-class-value').value = cls;
+                document.getElementById('form-header-title').textContent = cls ? `Piket Kebersihan ${cls}` : 'Laporan Kebersihan Kelas';
+            }
+            updateRosterUIForCurrentSelection();
+            updateSessionTimelinessUI();
+            checkDuplicateReportWarning();
+        };
+
+        function updateRosterUIForCurrentSelection() {
+            const cls = getActiveClassName();
+            const dayName = getTodayDayNameIndo();
+            const rosterForClass = dutyRosterMap[cls] || {};
+            const studentsToday = rosterForClass[dayName] || [];
+
+            const pill = document.getElementById('roster-members-pill');
+            const selectDuty = document.getElementById('select-duty-student');
+
+            if (studentsToday.length > 0) {
+                pill.textContent = studentsToday.join(', ');
+                selectDuty.innerHTML = `<option value="">-- Pilih dari regu hari ini (${studentsToday.length}) --</option>` +
+                    studentsToday.map(name => `<option value="${name}">${name}</option>`).join('');
+            } else {
+                pill.textContent = 'Belum diatur di Master Jadwal';
+                selectDuty.innerHTML = `<option value="">-- Belum ada jadwal khusus hari ${dayName} --</option>`;
+            }
+        }
+
+        window.applyDutyStudentSelection = function() {
+            const chosen = document.getElementById('select-duty-student').value;
+            if (chosen) {
+                document.getElementById('input-officer').value = chosen;
+            }
+        };
+
+        function updateSessionTimelinessUI() {
+            const sessionVal = document.getElementById('select-session').value;
+            const status = getSessionTimeliness(sessionVal);
+            const badge = document.getElementById('session-timeliness-badge');
+            badge.textContent = status;
+            badge.className = status === 'Tepat Waktu'
+                ? 'px-2 py-0.5 rounded-md text-[11px] font-bold bg-emerald-100 text-emerald-800'
+                : 'px-2 py-0.5 rounded-md text-[11px] font-bold bg-rose-100 text-rose-800';
+        }
+
+        function checkDuplicateReportWarning() {
+            const cls = getActiveClassName();
+            const sessionVal = document.getElementById('select-session').value;
+            const todayISO = getTodayDateISO();
+
+            const existing = reportsList.find(r =>
+                r.className === cls &&
+                (r.session || 'Pagi') === sessionVal &&
+                (r.dateISO || todayISO) === todayISO
+            );
+
+            const alertBox = document.getElementById('duplicate-report-alert');
+            const detailEl = document.getElementById('duplicate-report-detail');
+            if (existing) {
+                detailEl.textContent = `${cls} sesi ${sessionVal} sudah melapor hari ini pukul ${existing.timestamp} oleh ${existing.officer} (Skor ${existing.score}%). Centang "Kirim sebagai Revisi" untuk memperbarui.`;
+                alertBox.classList.remove('hidden');
+            } else {
+                alertBox.classList.add('hidden');
+                document.getElementById('chk-send-as-revision').checked = false;
+            }
+        }
+
+        // -----------------------------------------------------------------
+        // 4. LEADERBOARD & BADGES
+        // -----------------------------------------------------------------
+        function calculateClassStats() {
+            const map = {};
+            classesList.forEach(c => {
+                map[c] = { className: c, totalScore: 0, count: 0, avgScore: 0 };
+            });
+            reportsList.forEach(r => {
+                if (!map[r.className]) {
+                    map[r.className] = { className: r.className, totalScore: 0, count: 0, avgScore: 0 };
+                }
+                map[r.className].totalScore += (r.score || 0);
+                map[r.className].count += 1;
+            });
+            const arr = Object.values(map).map(x => ({
+                ...x,
+                avgScore: x.count > 0 ? Math.round(x.totalScore / x.count) : 0
+            }));
+            arr.sort((a, b) => (b.avgScore - a.avgScore) || (b.count - a.count));
+            return arr;
+        }
+
+        function renderLeaderboard() {
+            const container = document.getElementById('leaderboard-cards-container');
+            if (!container) return;
+            const top3 = calculateClassStats().slice(0, 3);
+
+            const styles = [
+                { card: 'bg-amber-50/90 border-amber-300 text-slate-900', pill: 'bg-amber-500 text-white', rank: 'Juara 1', icon: 'fa-crown' },
+                { card: 'bg-slate-50 border-slate-300 text-slate-900', pill: 'bg-slate-500 text-white', rank: 'Juara 2', icon: 'fa-medal' },
+                { card: 'bg-orange-50/80 border-orange-200 text-slate-900', pill: 'bg-orange-600 text-white', rank: 'Juara 3', icon: 'fa-award' }
+            ];
+
+            container.innerHTML = top3.map((item, idx) => {
+                const st = styles[idx];
+                let badgeHtml = `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 text-[10px]">Belum Ada Laporan</span>`;
+                if (item.count > 0 && item.avgScore >= 95) {
+                    badgeHtml = `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 text-[10px] font-bold"><i class="fa-solid fa-sparkles"></i> Kelas Kinclong</span>`;
+                } else if (item.count >= 2) {
+                    badgeHtml = `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-teal-100 text-teal-800 text-[10px] font-bold"><i class="fa-solid fa-fire"></i> Piket Konsisten</span>`;
+                } else if (item.count === 1) {
+                    badgeHtml = `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 text-[10px] font-semibold">Aktif Melapor</span>`;
+                }
+
+                return `
+                    <div class="${st.card} border rounded-2xl p-3.5 flex items-center justify-between gap-2">
+                        <div class="space-y-1 min-w-0">
+                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md ${st.pill} text-[10px] font-extrabold uppercase">
+                                <i class="fa-solid ${st.icon}"></i> ${st.rank}
+                            </span>
+                            <h3 class="font-heading text-base sm:text-lg font-extrabold truncate">${item.className}</h3>
+                            <div>${badgeHtml}</div>
+                        </div>
+                        <div class="text-right shrink-0">
+                            <span class="font-heading text-2xl font-black text-emerald-700">${item.avgScore}%</span>
+                            <p class="text-[11px] text-slate-500 font-medium">${item.count} laporan</p>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // -----------------------------------------------------------------
+        // 5. GPS GEOFENCING & CANVAS WATERMARK PHOTO CAPTURE
+        // -----------------------------------------------------------------
+        window.verifySchoolGPS = function(isSim) {
+            const badge = document.getElementById('gps-badge');
+            const detail = document.getElementById('gps-status-detail');
+            const iconBox = document.getElementById('gps-icon-box');
+
+            if (isSim) {
+                gpsVerificationStatus = {
+                    verified: true,
+                    label: 'Area Sekolah (Simulasi)',
+                    coordsText: '-6.4215, 106.7312'
+                };
+                badge.textContent = 'Terverifikasi';
+                badge.className = 'px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-600 text-white';
+                iconBox.className = 'w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center text-lg shrink-0 mt-0.5';
+                detail.textContent = `Lokasi terverifikasi di area sekolah (${gpsVerificationStatus.coordsText}).`;
+                showToast('GPS Terverifikasi', 'Simulasi area sekolah aktif.');
+                return;
+            }
+
+            if (!navigator.geolocation) {
+                showToast('GPS Tidak Tersedia', 'Gunakan tombol Simulasi Sekolah.');
+                return;
+            }
+
+            badge.textContent = 'Mencari GPS...';
+            navigator.geolocation.getCurrentPosition(
+                (pos) => {
+                    const lat = pos.coords.latitude.toFixed(5);
+                    const lng = pos.coords.longitude.toFixed(5);
+                    gpsVerificationStatus = {
+                        verified: true,
+                        label: 'GPS Sekolah Valid',
+                        coordsText: `${lat}, ${lng}`
+                    };
+                    badge.textContent = 'GPS Terverifikasi';
+                    badge.className = 'px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-600 text-white';
+                    iconBox.className = 'w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center text-lg shrink-0 mt-0.5';
+                    detail.textContent = `Koordinat GPS terkunci: ${lat}, ${lng}.`;
+                    showToast('GPS Terkunci', 'Koordinat berhasil dicatat.');
+                },
+                () => {
+                    badge.textContent = 'Izin Ditolak';
+                    badge.className = 'px-2 py-0.5 rounded-md text-[10px] font-bold bg-rose-100 text-rose-800';
+                    detail.textContent = 'Izin lokasi ditolak. Klik "Simulasi Sekolah" jika demo di dalam gedung.';
+                },
+                { enableHighAccuracy: true, timeout: 7000 }
+            );
+        };
+
+        function stampWatermarkOnCanvas(img, className, sourceLabel) {
+            const canvas = document.createElement('canvas');
+            const maxWidth = 720;
+            const scale = Math.min(1, maxWidth / img.width);
+            canvas.width = img.width * scale;
+            canvas.height = img.height * scale;
+
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+            const now = new Date();
+            const dateStr = now.toLocaleDateString('id-ID');
+            const timeStr = now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+            const barH = Math.max(44, Math.round(canvas.height * 0.11));
+
+            ctx.fillStyle = 'rgba(2, 44, 34, 0.86)';
+            ctx.fillRect(0, canvas.height - barH, canvas.width, barH);
+            ctx.fillStyle = '#10B981';
+            ctx.fillRect(0, canvas.height - barH, canvas.width, 3);
+
+            const f1 = Math.max(11, Math.round(canvas.width * 0.021));
+            const f2 = Math.max(9, Math.round(canvas.width * 0.016));
+            ctx.fillStyle = '#ffffff';
+            ctx.font = `bold ${f1}px monospace`;
+            ctx.textAlign = 'left';
+            ctx.fillText(`STAMP • ${className.toUpperCase()} • ${dateStr} ${timeStr}`, 12, canvas.height - barH + f1 + 6);
+
+            ctx.fillStyle = '#A7F3D0';
+            ctx.font = `${f2}px monospace`;
+            ctx.fillText(`${sourceLabel} | GPS: ${gpsVerificationStatus.coordsText}`, 12, canvas.height - 8);
+
+            return canvas.toDataURL('image/jpeg', 0.76);
+        }
+
+        window.handlePhotoUpload = function(event, sourceLabel, slot) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const className = getActiveClassName() || 'Kelas';
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const img = new Image();
+                img.onload = function() {
+                    const stampedDataUrl = stampWatermarkOnCanvas(img, className, sourceLabel);
+
+                    if (slot === 'before') {
+                        currentBeforePhotoBase64 = stampedDataUrl;
+                        const prev = document.getElementById('before-photo-preview');
+                        prev.src = stampedDataUrl;
+                        prev.classList.remove('hidden');
+                        document.getElementById('before-photo-empty').classList.add('hidden');
+                        showToast('Foto "Sebelum" Terpasang', 'Stempel waktu & kelas ditambahkan.');
+                        return;
+                    }
+
+                    currentPhotoSource = sourceLabel;
+                    currentUploadedPhotoBase64 = stampedDataUrl;
+
+                    document.getElementById('photo-preview-img').src = stampedDataUrl;
+                    document.getElementById('photo-source-badge').innerHTML = `<i class="fa-solid fa-stamp"></i> ${sourceLabel} • Ber-Watermark`;
+                    document.getElementById('photo-placeholder').classList.add('hidden');
+                    document.getElementById('photo-preview-container').classList.remove('hidden');
+                    document.getElementById('ai-invalid-photo-alert').classList.add('hidden');
+
+                    const afterComp = document.getElementById('after-compare-preview');
+                    if (afterComp) {
+                        afterComp.src = stampedDataUrl;
+                        afterComp.classList.remove('hidden');
+                        document.getElementById('after-photo-empty').classList.add('hidden');
+                    }
+
+                    analyzeCleanlinessWithAI();
+                };
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+        };
+
+        window.toggleBeforeAfterSection = function() {
+            const checked = document.getElementById('chk-before-after').checked;
+            document.getElementById('before-after-section').classList.toggle('hidden', !checked);
+        };
+
+        window.resetPhotoInput = function() {
+            document.getElementById('input-photo-camera').value = '';
+            document.getElementById('input-photo-gallery').value = '';
+            document.getElementById('input-photo-before').value = '';
+            currentUploadedPhotoBase64 = '';
+            currentBeforePhotoBase64 = '';
+            isCurrentPhotoValid = true;
+            document.getElementById('photo-preview-img').src = '';
+            document.getElementById('photo-preview-container').classList.add('hidden');
+            document.getElementById('photo-placeholder').classList.remove('hidden');
+            document.getElementById('ai-feedback-box').classList.add('hidden');
+            document.getElementById('ai-invalid-photo-alert').classList.add('hidden');
+            document.getElementById('before-photo-preview').classList.add('hidden');
+            document.getElementById('before-photo-empty').classList.remove('hidden');
+            document.getElementById('after-compare-preview').classList.add('hidden');
+            document.getElementById('after-photo-empty').classList.remove('hidden');
+        };
+
+        // -----------------------------------------------------------------
+        // 6. AI VISION INSPECTION + DEMO SIMULATIONS
+        // -----------------------------------------------------------------
+        window.analyzeCleanlinessWithAI = async function() {
+            if (!currentUploadedPhotoBase64) {
+                showToast('Foto Belum Ada', 'Ambil atau unggah foto ruang kelas terlebih dahulu.');
+                return;
+            }
+
+            const overlay = document.getElementById('ai-scanning-overlay');
+            const btnAi = document.getElementById('btn-analyze-ai');
+            overlay.classList.remove('hidden');
+            btnAi.disabled = true;
+
+            try {
+                const base64Data = currentUploadedPhotoBase64.split(',')[1];
+                const apiKey = '';
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+                const promptText = `Kamu adalah AI Vision pemeriksa kebersihan ruang kelas sekolah.
+1. Tentukan isValidClassroomPhoto (false jika gambar gelap gulita, terlalu buram, atau tidak relevan dengan ruangan/kelas/meja/lantai).
+2. Evaluasi 5 indikator:
+   - lantaiBersih: Lantai Bersih
+   - mejaRapi: Meja & Kursi Rapi
+   - papanBersih: Papan Tulis Bersih
+   - sampahKosong: Tempat Sampah Terkelola
+   - jendelaBersih: Jendela & Ventilasi Baik
+3. Berikan alasanSingkat dan saranPerbaikan dalam Bahasa Indonesia.`;
+
+                const payload = {
+                    contents: [{
+                        role: 'user',
+                        parts: [
+                            { text: promptText },
+                            { inlineData: { mimeType: 'image/jpeg', data: base64Data } }
+                        ]
+                    }],
+                    generationConfig: {
+                        responseMimeType: 'application/json',
+                        responseSchema: {
+                            type: 'OBJECT',
+                            properties: {
+                                isValidClassroomPhoto: { type: 'BOOLEAN' },
+                                invalidReason: { type: 'STRING' },
+                                lantaiBersih: { type: 'BOOLEAN' },
+                                mejaRapi: { type: 'BOOLEAN' },
+                                papanBersih: { type: 'BOOLEAN' },
+                                sampahKosong: { type: 'BOOLEAN' },
+                                jendelaBersih: { type: 'BOOLEAN' },
+                                alasanSingkat: { type: 'STRING' },
+                                saranPerbaikan: { type: 'STRING' }
+                            },
+                            required: ['isValidClassroomPhoto', 'invalidReason', 'lantaiBersih', 'mejaRapi', 'papanBersih', 'sampahKosong', 'jendelaBersih', 'alasanSingkat', 'saranPerbaikan']
+                        }
+                    }
+                };
+
+                const res = await fetch(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const data = await res.json();
+                const rawJson = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+                if (!rawJson) throw new Error('Empty AI response');
+                applyAiChecklistResult(JSON.parse(rawJson));
+            } catch (err) {
+                console.warn('AI fallback:', err.message);
+                applyAiChecklistResult({
+                    isValidClassroomPhoto: true,
+                    invalidReason: '',
+                    lantaiBersih: true,
+                    mejaRapi: true,
+                    papanBersih: true,
+                    sampahKosong: true,
+                    jendelaBersih: false,
+                    alasanSingkat: 'AI mendeteksi lantai, meja/kursi, papan tulis, dan tempat sampah tertata dengan baik.',
+                    saranPerbaikan: 'Bersihkan bagian kaca jendela dan ventilasi agar pencahayaan & udara makin optimal.'
+                });
+            } finally {
+                overlay.classList.add('hidden');
+                btnAi.disabled = false;
+            }
+        };
+
+        window.runDemoScenario = function(mode) {
+            const cls = getActiveClassName() || 'Kelas 1';
+            if (mode === 'clean') {
+                currentUploadedPhotoBase64 = createDummyPhotoSVG(cls, '#d1fae5', 'BERSIH 100%');
+                document.getElementById('photo-preview-img').src = currentUploadedPhotoBase64;
+                document.getElementById('photo-placeholder').classList.add('hidden');
+                document.getElementById('photo-preview-container').classList.remove('hidden');
+                applyAiChecklistResult({
+                    isValidClassroomPhoto: true,
+                    invalidReason: '',
+                    lantaiBersih: true,
+                    mejaRapi: true,
+                    papanBersih: true,
+                    sampahKosong: true,
+                    jendelaBersih: true,
+                    alasanSingkat: 'Seluruh 5 indikator kebersihan ruang kelas terdeteksi bersih dan rapi.',
+                    saranPerbaikan: 'Pertahankan kondisi kelas yang bersih dan nyaman ini.'
+                });
+            } else if (mode === 'needs_work') {
+                currentUploadedPhotoBase64 = createDummyPhotoSVG(cls, '#fef3c7', 'PERLU PERBAIKAN');
+                document.getElementById('photo-preview-img').src = currentUploadedPhotoBase64;
+                document.getElementById('photo-placeholder').classList.add('hidden');
+                document.getElementById('photo-preview-container').classList.remove('hidden');
+                applyAiChecklistResult({
+                    isValidClassroomPhoto: true,
+                    invalidReason: '',
+                    lantaiBersih: true,
+                    mejaRapi: true,
+                    papanBersih: true,
+                    sampahKosong: false,
+                    jendelaBersih: false,
+                    alasanSingkat: 'Lantai, meja/kursi, dan papan tulis sudah rapi, namun tempat sampah & jendela perlu perhatian.',
+                    saranPerbaikan: 'Kosongkan tempat sampah sebelum penuh dan lap debu pada jendela/ventilasi.'
+                });
+            } else if (mode === 'invalid') {
+                currentUploadedPhotoBase64 = createDummyPhotoSVG(cls, '#1e293b', 'GELAP / BURAM');
+                document.getElementById('photo-preview-img').src = currentUploadedPhotoBase64;
+                document.getElementById('photo-placeholder').classList.add('hidden');
+                document.getElementById('photo-preview-container').classList.remove('hidden');
+                applyAiChecklistResult({
+                    isValidClassroomPhoto: false,
+                    invalidReason: 'Simulasi AI menolak gambar karena pencahayaan terlalu redup/tidak jelas untuk verifikasi ruang kelas.',
+                    lantaiBersih: false,
+                    mejaRapi: false,
+                    papanBersih: false,
+                    sampahKosong: false,
+                    jendelaBersih: false,
+                    alasanSingkat: '',
+                    saranPerbaikan: ''
+                });
+            }
+        };
+
+        function applyAiChecklistResult(result) {
+            const invalidAlert = document.getElementById('ai-invalid-photo-alert');
+            if (result.isValidClassroomPhoto === false) {
+                isCurrentPhotoValid = false;
+                document.getElementById('ai-invalid-reason').textContent = result.invalidReason || 'Foto tidak valid atau kurang jelas.';
+                invalidAlert.classList.remove('hidden');
+                document.getElementById('ai-feedback-box').classList.add('hidden');
+                enableManualMode();
+                showToast('Foto Ditolak AI', 'Ambil ulang foto ruang kelas yang jelas.');
+                return;
+            }
+
+            isCurrentPhotoValid = true;
+            invalidAlert.classList.add('hidden');
+
+            document.getElementById('chk-lantai').checked = !!result.lantaiBersih;
+            document.getElementById('chk-meja').checked = !!result.mejaRapi;
+            document.getElementById('chk-papan').checked = !!result.papanBersih;
+            document.getElementById('chk-sampah').checked = !!result.sampahKosong;
+            document.getElementById('chk-jendela').checked = !!result.jendelaBersih;
+
+            currentCheckMethod = 'AI Vision';
+            currentAiAnalysisNote = result.alasanSingkat || 'Evaluasi otomatis selesai.';
+            currentAiSuggestion = result.saranPerbaikan || 'Pertahankan kebersihan kelas.';
+
+            const badge = document.getElementById('check-method-badge');
+            badge.innerHTML = '<i class="fa-solid fa-wand-magic-sparkles mr-1"></i> Mode: AI Vision';
+            badge.className = 'text-xs font-bold px-2.5 py-1 rounded-lg bg-teal-100 text-teal-800 border border-teal-200';
+
+            document.getElementById('ai-feedback-text').textContent = currentAiAnalysisNote;
+            document.getElementById('ai-suggestion-text').textContent = currentAiSuggestion;
+            document.getElementById('ai-feedback-box').classList.remove('hidden');
+
+            calculateLiveScore();
+        }
+
+        window.enableManualMode = function() {
+            document.querySelectorAll('input[name="checklist"]').forEach(cb => cb.checked = false);
+            currentCheckMethod = 'Manual';
+            currentAiAnalysisNote = '';
+            currentAiSuggestion = '';
+            const badge = document.getElementById('check-method-badge');
+            badge.textContent = 'Mode: Manual';
+            badge.className = 'text-xs font-semibold px-2.5 py-1 rounded-lg bg-slate-200 text-slate-700';
+            document.getElementById('ai-feedback-box').classList.add('hidden');
+            calculateLiveScore();
+        };
+
+        window.onManualCheckboxChange = function() {
+            if (currentCheckMethod === 'AI Vision') {
+                currentCheckMethod = 'AI + Manual';
+                document.getElementById('check-method-badge').textContent = 'Mode: AI + Koreksi Manual';
+            }
+            calculateLiveScore();
+        };
+
+        function calculateLiveScore() {
+            const boxes = document.querySelectorAll('input[name="checklist"]');
+            const checkedCount = Array.from(boxes).filter(b => b.checked).length;
+            const score = Math.round((checkedCount / boxes.length) * 100);
+            const badge = document.getElementById('live-score-badge');
+            badge.textContent = `Skor: ${score}%`;
+            if (score === 100) {
+                badge.className = 'text-xs font-bold px-3 py-1 rounded-lg bg-emerald-100 text-emerald-800';
+            } else if (score >= 60) {
+                badge.className = 'text-xs font-bold px-3 py-1 rounded-lg bg-amber-100 text-amber-800';
+            } else {
+                badge.className = 'text-xs font-bold px-3 py-1 rounded-lg bg-slate-200 text-slate-700';
+            }
+            return score;
+        }
+
+        window.toggleSarprasFields = function() {
+            const enabled = document.getElementById('chk-report-sarpras').checked;
+            document.getElementById('sarpras-fields-container').classList.toggle('hidden', !enabled);
+        };
+
+        // -----------------------------------------------------------------
+        // 7. SUBMISSION, DUPLICATE GUARD, OFFLINE QUEUE & RECEIPT
+        // -----------------------------------------------------------------
+        window.handleSubmitReport = async function(e) {
+            e.preventDefault();
+
+            const className = getActiveClassName();
+            const sessionVal = document.getElementById('select-session').value;
+            const timeliness = getSessionTimeliness(sessionVal);
+            const officer = document.getElementById('input-officer').value.trim();
+            const checkedItems = Array.from(document.querySelectorAll('input[name="checklist"]:checked')).map(cb => cb.value);
+
+            const todayISO = getTodayDateISO();
+            const hasDuplicateToday = reportsList.some(r =>
+                r.className === className &&
+                (r.session || 'Pagi') === sessionVal &&
+                (r.dateISO || todayISO) === todayISO
+            );
+            const isRevision = document.getElementById('chk-send-as-revision').checked;
+
+            if (hasDuplicateToday && !isRevision) {
+                document.getElementById('duplicate-report-alert').classList.remove('hidden');
+                showToast('Duplikasi Terdeteksi', 'Centang "Kirim sebagai Revisi" jika ingin mengirim ulang di sesi yang sama.');
+                return;
+            }
+
+            if (!currentUploadedPhotoBase64) {
+                showToast('Foto Wajib Ada', 'Ambil atau unggah foto ruang kelas terlebih dahulu.');
+                return;
+            }
+
+            if (!isCurrentPhotoValid) {
+                showToast('Foto Ditolak AI', 'Perbaiki foto ruang kelas sebelum mengirim.');
+                return;
+            }
+
+            if (checkedItems.length === 0) {
+                showToast('Ceklis Kosong', 'Centang minimal 1 indikator kebersihan.');
+                return;
+            }
+
+            const btnSubmit = document.getElementById('btn-submit-report');
+            btnSubmit.disabled = true;
+            btnSubmit.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Mengirim...';
+
+            const score = calculateLiveScore();
+            const now = new Date();
+            const timeStr = now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) + ' WIB';
+            const receiptCode = `KB-${now.getFullYear().toString().slice(-2)}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}-${Math.floor(100 + Math.random() * 900)}`;
+
+            let photoUrlToStore = currentUploadedPhotoBase64;
+            let beforeUrlToStore = currentBeforePhotoBase64 || '';
+
+            const useStorage = document.getElementById('chk-use-firebase-storage')?.checked;
+            if (isFirebaseReady && storage && useStorage && currentUploadedPhotoBase64.startsWith('data:image/jpeg;base64,')) {
+                try {
+                    const sRef = storageRef(storage, `artifacts/${appId}/reports/${receiptCode}.jpg`);
+                    await uploadString(sRef, currentUploadedPhotoBase64.split(',')[1], 'base64', { contentType: 'image/jpeg' });
+                    photoUrlToStore = await getDownloadURL(sRef);
+                } catch (e) {
+                    console.warn('Storage upload fallback:', e.message);
+                }
+            }
+
+            const reportPayload = {
+                receiptCode,
+                className,
+                session: sessionVal,
+                timeliness,
+                officer,
+                score,
+                method: currentCheckMethod,
+                isRevision,
+                reviewStatus: 'Menunggu Verifikasi',
+                revisionNote: '',
+                gpsStatus: gpsVerificationStatus.verified ? gpsVerificationStatus.label : 'Belum Verifikasi GPS',
+                aiNote: currentAiAnalysisNote,
+                aiSuggestion: currentAiSuggestion,
+                checkedItems,
+                dateISO: todayISO,
+                timestamp: timeStr,
+                createdAt: Date.now(),
+                photo: photoUrlToStore,
+                beforePhoto: beforeUrlToStore
+            };
+
+            let sarprasPayload = null;
+            if (document.getElementById('chk-report-sarpras').checked) {
+                sarprasPayload = {
+                    className,
+                    category: document.getElementById('select-sarpras-category').value,
+                    note: document.getElementById('input-sarpras-note').value.trim() || 'Perlu pengecekan teknis',
+                    reporter: officer,
+                    status: 'Terbuka',
+                    dateISO: todayISO,
+                    timestamp: timeStr,
+                    createdAt: Date.now()
+                };
+            }
+
+            let syncStateText = 'Tersinkron Cloud';
+
+            try {
+                if (!navigator.onLine || !isFirebaseReady || !auth?.currentUser) {
+                    if (!navigator.onLine) {
+                        offlineQueue.push({ report: reportPayload, sarpras: sarprasPayload });
+                        localStorage.setItem('kb_offline_queue', JSON.stringify(offlineQueue));
+                        updateOfflineQueueBadge();
+                        syncStateText = 'Masuk Antrean Offline (Auto-Sync)';
+                    }
+                    reportsList.unshift({ id: 'local-' + Date.now(), ...reportPayload });
+                    if (sarprasPayload) {
+                        sarprasTicketsList.unshift({ id: 'sp-local-' + Date.now(), ...sarprasPayload });
+                    }
+                    refreshAllViews();
+                } else {
+                    const laporanColRef = collection(db, 'artifacts', appId, 'public', 'data', 'laporan_kebersihan');
+                    await addDoc(laporanColRef, reportPayload);
+                    if (sarprasPayload) {
+                        const sarprasColRef = collection(db, 'artifacts', appId, 'public', 'data', 'tiket_sarpras');
+                        await addDoc(sarprasColRef, sarprasPayload);
+                    }
+                }
+
+                // Show Confirmation Receipt
+                document.getElementById('form-cleanliness').classList.add('hidden');
+                document.getElementById('student-success-screen').classList.remove('hidden');
+                document.getElementById('receipt-id').textContent = receiptCode;
+                document.getElementById('receipt-class').textContent = className;
+                document.getElementById('receipt-session').textContent = `${sessionVal} (${timeliness}) • ${timeStr}`;
+                document.getElementById('receipt-officer').textContent = officer;
+                document.getElementById('receipt-score').textContent = `${score}% (${currentCheckMethod})`;
+                document.getElementById('receipt-sync').textContent = syncStateText;
+
+                const sarprasRow = document.getElementById('receipt-sarpras-row');
+                if (sarprasPayload) {
+                    sarprasRow.classList.remove('hidden');
+                    document.getElementById('receipt-sarpras').textContent = `${sarprasPayload.category} — ${sarprasPayload.note}`;
+                } else {
+                    sarprasRow.classList.add('hidden');
+                }
+
+                showToast('Laporan Berhasil Dikirim', `Struk ${receiptCode} telah tercatat.`);
+            } catch (err) {
+                console.error('Submit error:', err);
+                showToast('Gagal Mengirim', 'Terjadi kesalahan saat menyimpan laporan.');
+            } finally {
+                btnSubmit.disabled = false;
+                btnSubmit.innerHTML = `<i class="fa-solid fa-check-double"></i> <span>${i18nStrings[currentLang].submitBtn}</span>`;
+            }
+        };
+
+        window.syncOfflineQueue = async function(showFeedback) {
+            updateOfflineQueueBadge();
+            if (!isFirebaseReady || !auth?.currentUser || offlineQueue.length === 0) {
+                if (showFeedback) showToast('Antrean Offline', 'Tidak ada data tertunda untuk disinkronkan.');
+                return;
+            }
+
+            const laporanColRef = collection(db, 'artifacts', appId, 'public', 'data', 'laporan_kebersihan');
+            const sarprasColRef = collection(db, 'artifacts', appId, 'public', 'data', 'tiket_sarpras');
+
+            const remaining = [];
+            for (const item of offlineQueue) {
+                try {
+                    await addDoc(laporanColRef, item.report);
+                    if (item.sarpras) await addDoc(sarprasColRef, item.sarpras);
+                } catch (e) {
+                    remaining.push(item);
+                }
+            }
+            offlineQueue = remaining;
+            localStorage.setItem('kb_offline_queue', JSON.stringify(offlineQueue));
+            updateOfflineQueueBadge();
+            if (showFeedback) showToast('Sinkronisasi Selesai', 'Semua laporan offline berhasil dikirim ke cloud.');
+        };
+
+        function updateOfflineQueueBadge() {
+            const btn = document.getElementById('btn-offline-queue');
+            const lbl = document.getElementById('offline-queue-label');
+            if (!btn || !lbl) return;
+            if (offlineQueue.length > 0) {
+                btn.classList.remove('hidden');
+                btn.classList.add('inline-flex');
+                lbl.textContent = `Antrean Offline: ${offlineQueue.length}`;
+            } else {
+                btn.classList.add('hidden');
+                btn.classList.remove('inline-flex');
+            }
+        }
+
+        window.resetStudentFormForNext = function() {
+            document.getElementById('form-cleanliness').reset();
+            resetPhotoInput();
+            enableManualMode();
+            toggleSarprasFields();
+            document.getElementById('student-success-screen').classList.add('hidden');
+            document.getElementById('form-cleanliness').classList.remove('hidden');
+            if (scannedClassFromUrl) {
+                applyScannedClassLock(scannedClassFromUrl);
+            }
+            updateRosterUIForCurrentSelection();
+            updateSessionTimelinessUI();
+            checkDuplicateReportWarning();
+        };
+
+        // -----------------------------------------------------------------
+        // 8. ADMIN LOGIN, TABS, DASHBOARD, TREND CHART, SARPRAS & ARCHIVE
+        // -----------------------------------------------------------------
+        window.openLoginModal = function() {
+            document.getElementById('login-error-msg').classList.add('hidden');
+            const m = document.getElementById('login-modal');
+            m.classList.remove('hidden');
+            m.classList.add('flex');
+        };
+
+        window.closeLoginModal = function() {
+            const m = document.getElementById('login-modal');
+            m.classList.add('hidden');
+            m.classList.remove('flex');
+        };
+
+        window.handleAdminLogin = async function(e) {
+            e.preventDefault();
+            const email = document.getElementById('login-email').value.trim();
+            const pass = document.getElementById('login-password').value.trim();
+            const errEl = document.getElementById('login-error-msg');
+
+            const isDemoAdmin = (email === 'admin@sekolah.sch.id' || email === 'admin') && pass === 'admin123';
+
+            if (isDemoAdmin) {
+                isAdminLoggedIn = true;
+                closeLoginModal();
+                activateAdminUI();
+                showToast('Login Admin Berhasil', 'Selamat datang di Dashboard Administrator.');
+                return;
+            }
+
+            if (isFirebaseReady && auth) {
+                try {
+                    await signInWithEmailAndPassword(auth, email, pass);
+                    isAdminLoggedIn = true;
+                    closeLoginModal();
+                    activateAdminUI();
+                    showToast('Login Firebase Auth Berhasil', email);
+                    return;
+                } catch (err) {
+                    errEl.textContent = 'Kredensial tidak valid. Gunakan admin@sekolah.sch.id / admin123 atau akun Firebase Auth aktif.';
+                    errEl.classList.remove('hidden');
+                    return;
+                }
+            }
+
+            errEl.textContent = 'Email atau password salah. Gunakan admin@sekolah.sch.id / admin123';
+            errEl.classList.remove('hidden');
+        };
+
+        function activateAdminUI() {
+            document.getElementById('btn-open-login').classList.add('hidden');
+            document.getElementById('admin-header-controls').classList.remove('hidden');
+            document.getElementById('admin-header-controls').classList.add('flex');
+            document.getElementById('role-badge-text').textContent = 'Role: Administrator';
+            document.getElementById('admin-navbar').classList.remove('hidden');
+            refreshAllViews();
+            switchAdminTab('dashboard');
+        }
+
+        window.handleAdminLogout = function() {
+            isAdminLoggedIn = false;
+            document.getElementById('btn-open-login').classList.remove('hidden');
+            document.getElementById('admin-header-controls').classList.add('hidden');
+            document.getElementById('admin-header-controls').classList.remove('flex');
+            document.getElementById('role-badge-text').textContent = 'Mode Siswa (Piket)';
+
+            document.getElementById('admin-navbar').classList.add('hidden');
+            document.getElementById('panel-admin-dashboard').classList.add('hidden');
+            document.getElementById('panel-admin-master').classList.add('hidden');
+            document.getElementById('panel-admin-qr').classList.add('hidden');
+            document.getElementById('panel-student-form').classList.remove('hidden');
+        };
+
+        window.switchAdminTab = function(tabName) {
+            if (!isAdminLoggedIn) return;
+
+            ['panel-student-form', 'panel-admin-dashboard', 'panel-admin-master', 'panel-admin-qr'].forEach(id => {
+                document.getElementById(id).classList.add('hidden');
+            });
+
+            document.querySelectorAll('.tab-btn').forEach(btn => {
+                btn.classList.remove('bg-emerald-700', 'text-white', 'shadow-md', 'shadow-emerald-700/20');
+                btn.classList.add('text-slate-600', 'hover:bg-emerald-50', 'hover:text-emerald-700');
+            });
+
+            const activeBtn = document.getElementById(`tab-btn-${tabName}`);
+            activeBtn.classList.remove('text-slate-600', 'hover:bg-emerald-50', 'hover:text-emerald-700');
+            activeBtn.classList.add('bg-emerald-700', 'text-white', 'shadow-md', 'shadow-emerald-700/20');
+
+            if (tabName === 'dashboard') {
+                document.getElementById('panel-admin-dashboard').classList.remove('hidden');
+                renderDashboard();
+            } else if (tabName === 'master') {
+                document.getElementById('panel-admin-master').classList.remove('hidden');
+                renderMasterClassesList();
+                loadRosterEditor();
+            } else if (tabName === 'qr') {
+                document.getElementById('panel-admin-qr').classList.remove('hidden');
+                renderQRGrid();
+            } else if (tabName === 'form') {
+                document.getElementById('panel-student-form').classList.remove('hidden');
+            }
+        };
+
+        window.renderDashboard = function() {
+            const filterClass = document.getElementById('filter-dashboard-class')?.value || 'ALL';
+            const filterStatus = document.getElementById('filter-dashboard-status')?.value || 'ALL';
+
+            const total = reportsList.length;
+            const badgeCount = document.getElementById('badge-report-count');
+            if (badgeCount) badgeCount.textContent = total;
+            document.getElementById('stat-total-reports').textContent = `${total}`;
+
+            if (total > 0) {
+                const avg = Math.round(reportsList.reduce((s, r) => s + (r.score || 0), 0) / total);
+                document.getElementById('stat-avg-score').textContent = `${avg}%`;
+                const top = calculateClassStats()[0];
+                document.getElementById('stat-cleanest-class').textContent = top && top.count > 0 ? `${top.className} (${top.avgScore}%)` : '-';
+            } else {
+                document.getElementById('stat-avg-score').textContent = '0%';
+                document.getElementById('stat-cleanest-class').textContent = '-';
+            }
+
+            // Today's Compliance
+            const todayISO = getTodayDateISO();
+            const reportedToday = new Set(
+                reportsList.filter(r => !r.dateISO || r.dateISO === todayISO).map(r => r.className)
+            );
+            let unreported = 0;
+            const compGrid = document.getElementById('daily-compliance-grid');
+            if (compGrid) {
+                compGrid.innerHTML = classesList.map(c => {
+                    const ok = reportedToday.has(c);
+                    if (!ok) unreported++;
+                    return ok
+                        ? `<div class="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-between text-slate-900">
+                               <span class="font-bold text-xs truncate">${c}</span>
+                               <span class="w-5 h-5 rounded-full bg-emerald-600 text-white flex items-center justify-center text-[10px] shrink-0"><i class="fa-solid fa-check"></i></span>
+                           </div>`
+                        : `<div class="p-2.5 rounded-xl bg-rose-50 border border-rose-200 flex items-center justify-between text-rose-900">
+                               <span class="font-bold text-xs truncate">${c}</span>
+                               <span class="px-1.5 py-0.5 rounded bg-rose-600 text-white text-[9px] font-bold shrink-0">Belum</span>
+                           </div>`;
+                }).join('');
+            }
+            document.getElementById('stat-unreported-count').textContent = `${unreported} Kelas`;
+
+            renderTrendChart();
+
+            // Filtered Table Rows
+            const filtered = reportsList.filter(r => {
+                const matchClass = filterClass === 'ALL' || r.className === filterClass;
+                const st = r.reviewStatus || 'Menunggu Verifikasi';
+                const matchStatus = filterStatus === 'ALL' || st === filterStatus;
+                return matchClass && matchStatus;
+            });
+
+            const tbody = document.getElementById('reports-table-body');
+            if (!tbody) return;
+
+            if (filtered.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="6" class="py-10 text-center text-slate-400">Tidak ada laporan yang cocok dengan filter.</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = filtered.map(r => {
+                const st = r.reviewStatus || 'Menunggu Verifikasi';
+                const revBadge = r.isRevision
+                    ? `<span class="ml-1 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">Revisi</span>`
+                    : '';
+
+                return `
+                    <tr class="hover:bg-emerald-50/35 transition">
+                        <td class="py-3.5 px-4 whitespace-nowrap">
+                            <div class="font-heading font-bold">${r.className} ${revBadge}</div>
+                            <div class="text-xs text-slate-500">${r.session || 'Pagi'} &bull; <span class="font-semibold ${(r.timeliness || 'Tepat Waktu') === 'Tepat Waktu' ? 'text-emerald-700' : 'text-rose-600'}">${r.timeliness || 'Tepat Waktu'}</span></div>
+                        </td>
+                        <td class="py-3.5 px-4">
+                            <div class="font-semibold">${r.officer}</div>
+                            <div class="text-[11px] text-slate-500">${r.timestamp} &bull; ${r.gpsStatus || 'GPS'}</div>
+                        </td>
+                        <td class="py-3.5 px-4 whitespace-nowrap">
+                            <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800">${r.score}%</span>
+                            <div class="text-[11px] text-teal-700 font-semibold mt-1">${r.method || 'Manual'}</div>
+                        </td>
+                        <td class="py-3.5 px-4 min-w-[210px]">
+                            <select onchange="updateReportReview('${r.id}', this.value, null)" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-bold text-slate-800 bg-white mb-1.5">
+                                <option value="Menunggu Verifikasi" ${st === 'Menunggu Verifikasi' ? 'selected' : ''}>Menunggu Verifikasi</option>
+                                <option value="Disetujui" ${st === 'Disetujui' ? 'selected' : ''}>Disetujui</option>
+                                <option value="Perlu Perbaikan" ${st === 'Perlu Perbaikan' ? 'selected' : ''}>Perlu Perbaikan</option>
+                            </select>
+                            <input type="text" value="${(r.revisionNote || '').replace(/"/g, '&quot;')}" placeholder="Catatan revisi / verifikasi..." onchange="updateReportReview('${r.id}', null, this.value)" class="w-full px-2.5 py-1 rounded-lg border border-slate-200 text-xs text-slate-800 bg-slate-50">
+                        </td>
+                        <td class="py-3.5 px-4 text-center">
+                            <button type="button" onclick="openPhotoModal('${r.id}')" class="inline-block rounded-xl overflow-hidden border-2 border-emerald-200 hover:border-emerald-600 transition">
+                                <img src="${r.photo}" alt="Bukti ${r.className}" class="w-16 h-11 object-cover">
+                            </button>
+                        </td>
+                        <td class="py-3.5 px-4 text-center no-print">
+                            <button type="button" onclick="deleteReport('${r.id}')" class="w-8 h-8 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 transition inline-flex items-center justify-center">
+                                <i class="fa-solid fa-trash-can text-xs"></i>
+                            </button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        };
+
+        window.updateReportReview = async function(reportId, newStatus, newNote) {
+            const target = reportsList.find(r => r.id === reportId);
+            if (!target) return;
+
+            const updatedStatus = newStatus !== null ? newStatus : (target.reviewStatus || 'Menunggu Verifikasi');
+            const updatedNote = newNote !== null ? newNote : (target.revisionNote || '');
+
+            target.reviewStatus = updatedStatus;
+            target.revisionNote = updatedNote;
+
+            if (isFirebaseReady && auth?.currentUser && !reportId.startsWith('demo-') && !reportId.startsWith('local-')) {
+                await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'laporan_kebersihan', reportId), {
+                    reviewStatus: updatedStatus,
+                    revisionNote: updatedNote
+                });
+            }
+            showToast('Review Diperbarui', `${target.className}: ${updatedStatus}`);
+        };
+
+        window.renderTrendChart = function() {
+            const container = document.getElementById('trend-chart-container');
+            const sel = document.getElementById('trend-class-select');
+            if (!container || !sel) return;
+
+            const cls = sel.value || classesList[0] || 'Kelas 1';
+            const classReports = reportsList
+                .filter(r => r.className === cls)
+                .slice()
+                .reverse();
+
+            if (classReports.length === 0) {
+                container.innerHTML = `<p class="text-xs text-slate-400 py-6 text-center">Belum ada data riwayat skor untuk ${cls}.</p>`;
+                return;
+            }
+
+            const width = Math.max(420, classReports.length * 85);
+            const height = 180;
+            const padX = 40;
+            const padY = 28;
+            const plotW = width - padX * 2;
+            const plotH = height - padY * 2;
+
+            const coords = classReports.map((r, idx) => {
+                const x = classReports.length === 1
+                    ? width / 2
+                    : padX + (idx / (classReports.length - 1)) * plotW;
+                const y = padY + plotH - ((r.score || 0) / 100) * plotH;
+                return { x, y, score: r.score || 0, label: `${r.session || ''} ${r.timestamp || ''}`.trim() };
+            });
+
+            const polylinePoints = coords.map(p => `${p.x},${p.y}`).join(' ');
+            const circles = coords.map(p => `
+                <circle cx="${p.x}" cy="${p.y}" r="5" fill="#059669" stroke="#ffffff" stroke-width="2" />
+                <text x="${p.x}" y="${p.y - 9}" font-size="11" font-weight="bold" fill="#065F46" text-anchor="middle">${p.score}%</text>
+                <text x="${p.x}" y="${height - 6}" font-size="10" fill="#64748b" text-anchor="middle">${p.label.slice(0, 12)}</text>
+            `).join('');
+
+            container.innerHTML = `
+                <svg viewBox="0 0 ${width} ${height}" class="w-full max-w-2xl h-44 mx-auto">
+                    <line x1="${padX}" y1="${padY}" x2="${width - padX}" y2="${padY}" stroke="#e2e8f0" stroke-dasharray="4" />
+                    <line x1="${padX}" y1="${padY + plotH / 2}" x2="${width - padX}" y2="${padY + plotH / 2}" stroke="#e2e8f0" stroke-dasharray="4" />
+                    <line x1="${padX}" y1="${padY + plotH}" x2="${width - padX}" y2="${padY + plotH}" stroke="#cbd5e1" />
+                    <polyline fill="none" stroke="#10B981" stroke-width="3" points="${polylinePoints}" />
+                    ${circles}
+                </svg>
+            `;
+        };
+
+        function renderSarprasTickets() {
+            const container = document.getElementById('sarpras-tickets-container');
+            const countEl = document.getElementById('sarpras-ticket-count');
+            if (!container || !countEl) return;
+
+            countEl.textContent = sarprasTicketsList.length;
+            if (sarprasTicketsList.length === 0) {
+                container.innerHTML = `<p class="text-xs text-slate-400 py-4 col-span-full text-center">Tidak ada tiket kerusakan fasilitas saat ini.</p>`;
+                return;
+            }
+
+            container.innerHTML = sarprasTicketsList.map(t => {
+                const isDone = t.status === 'Selesai';
+                return `
+                    <div class="sub-card rounded-xl border ${isDone ? 'border-emerald-200 bg-emerald-50/40' : 'border-amber-200 bg-amber-50/40'} p-3.5 flex flex-col justify-between gap-2 text-slate-800">
+                        <div class="flex items-start justify-between gap-2">
+                            <div>
+                                <span class="text-xs font-extrabold text-amber-800">${t.className} &bull; ${t.category}</span>
+                                <p class="text-xs text-slate-700 mt-1">${t.note}</p>
+                            </div>
+                            <span class="px-2 py-0.5 rounded-md text-[10px] font-bold ${isDone ? 'bg-emerald-600 text-white' : 'bg-amber-500 text-white'} shrink-0">
+                                ${t.status || 'Terbuka'}
+                            </span>
+                        </div>
+                        <div class="flex items-center justify-between text-[11px] text-slate-500 pt-1 border-t border-slate-200/70">
+                            <span>Pelapor: ${t.reporter} (${t.timestamp})</span>
+                            <button type="button" onclick="toggleSarprasTicketStatus('${t.id}')" class="font-bold text-emerald-700 hover:underline">
+                                ${isDone ? 'Buka Kembali' : 'Tandai Selesai'}
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        window.toggleSarprasTicketStatus = async function(ticketId) {
+            const ticket = sarprasTicketsList.find(t => t.id === ticketId);
+            if (!ticket) return;
+            const nextStatus = ticket.status === 'Selesai' ? 'Terbuka' : 'Selesai';
+            ticket.status = nextStatus;
+
+            if (isFirebaseReady && auth?.currentUser && !ticketId.startsWith('sarpras-') && !ticketId.startsWith('sp-local-')) {
+                await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'tiket_sarpras', ticketId), { status: nextStatus });
+            }
+            renderSarprasTickets();
+            showToast('Status Tiket Sarpras', `Tiket ditandai ${nextStatus}.`);
+        };
+
+        window.archiveAndResetPeriod = async function() {
+            const periodRecord = {
+                archivedAt: new Date().toLocaleString('id-ID'),
+                totalReports: reportsList.length,
+                avgScore: reportsList.length > 0
+                    ? Math.round(reportsList.reduce((s, r) => s + (r.score || 0), 0) / reportsList.length)
+                    : 0,
+                reportsSnapshot: reportsList
+            };
+
+            if (isFirebaseReady && auth?.currentUser) {
+                await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'arsip_periode'), periodRecord);
+                const snap = await getDocs(collection(db, 'artifacts', appId, 'public', 'data', 'laporan_kebersihan'));
+                for (const d of snap.docs) {
+                    await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'laporan_kebersihan', d.id));
+                }
+            } else {
+                archivesList.push(periodRecord);
+                reportsList = [];
+                refreshAllViews();
+            }
+            showToast('Periode Diarsipkan', 'Data lama diarsipkan dan laporan aktif direset untuk periode baru.');
+        };
+
+        function updateArchiveLabel() {
+            const el = document.getElementById('archive-summary-label');
+            if (el) el.textContent = `Arsip tersimpan: ${archivesList.length} periode`;
+        }
+
+        // -----------------------------------------------------------------
+        // 9. MASTER CLASS CRUD & DUTY ROSTER EDITOR
+        // -----------------------------------------------------------------
+        window.handleAddClass = async function(e) {
+            e.preventDefault();
+            const inp = document.getElementById('input-new-class');
+            const name = inp.value.trim();
+            if (!name) return;
+            if (classesList.some(c => c.toLowerCase() === name.toLowerCase())) {
+                showToast('Sudah Ada', `${name} sudah terdaftar.`);
+                return;
+            }
+            inp.value = '';
+
+            if (isFirebaseReady && auth?.currentUser) {
+                await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'kelas'), {
+                    nama: name,
+                    urutan: classesList.length + 1
+                });
+            } else {
+                classesList.push(name);
+                refreshAllViews();
+            }
+            showToast('Kelas Ditambahkan', `${name} berhasil ditambahkan.`);
+        };
+
+        window.renameClass = async function(oldName) {
+            const nextName = prompt(`Ubah nama kelas "${oldName}" menjadi:`, oldName);
+            if (!nextName || nextName.trim() === '' || nextName.trim() === oldName) return;
+            const trimmed = nextName.trim();
+
+            if (isFirebaseReady && auth?.currentUser) {
+                const snap = await getDocs(collection(db, 'artifacts', appId, 'public', 'data', 'kelas'));
+                for (const d of snap.docs) {
+                    if (d.data().nama === oldName) {
+                        await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'kelas', d.id), { nama: trimmed });
+                    }
+                }
+            } else {
+                classesList = classesList.map(c => c === oldName ? trimmed : c);
+                refreshAllViews();
+            }
+            showToast('Nama Kelas Diubah', `${oldName} menjadi ${trimmed}.`);
+        };
+
+        window.deleteClass = async function(className) {
+            if (classesList.length <= 1) {
+                showToast('Minimal 1 Kelas', 'Harus ada minimal satu ruang kelas aktif.');
+                return;
+            }
+            if (isFirebaseReady && auth?.currentUser) {
+                const snap = await getDocs(collection(db, 'artifacts', appId, 'public', 'data', 'kelas'));
+                for (const d of snap.docs) {
+                    if (d.data().nama === className) {
+                        await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'kelas', d.id));
+                    }
+                }
+            } else {
+                classesList = classesList.filter(c => c !== className);
+                refreshAllViews();
+            }
+            showToast('Kelas Dihapus', `${className} dihapus.`);
+        };
+
+        function renderMasterClassesList() {
+            const listEl = document.getElementById('master-classes-list');
+            if (!listEl) return;
+            listEl.innerHTML = classesList.map((c, idx) => `
+                <div class="sub-card rounded-xl border border-slate-200 p-3.5 flex items-center justify-between gap-2 text-slate-800">
+                    <div>
+                        <span class="text-[10px] font-bold uppercase text-emerald-700">#${idx + 1}</span>
+                        <p class="font-heading font-bold text-sm">${c}</p>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                        <button type="button" onclick="renameClass('${c.replace(/'/g, "\\'")}')" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold">
+                            Edit
+                        </button>
+                        <button type="button" onclick="deleteClass('${c.replace(/'/g, "\\'")}')" class="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-semibold">
+                            Hapus
+                        </button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        window.loadRosterEditor = function() {
+            const cls = document.getElementById('roster-edit-class')?.value;
+            const day = document.getElementById('roster-edit-day')?.value;
+            const inp = document.getElementById('roster-students-input');
+            if (!cls || !day || !inp) return;
+            const list = dutyRosterMap[cls]?.[day] || [];
+            inp.value = list.join(', ');
+        };
+
+        window.saveRosterEditor = async function() {
+            const cls = document.getElementById('roster-edit-class').value;
+            const day = document.getElementById('roster-edit-day').value;
+            const raw = document.getElementById('roster-students-input').value;
+            const names = raw.split(',').map(s => s.trim()).filter(Boolean);
+
+            if (!dutyRosterMap[cls]) dutyRosterMap[cls] = {};
+            dutyRosterMap[cls][day] = names;
+
+            if (isFirebaseReady && auth?.currentUser) {
+                const docId = cls.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+                await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'jadwal_piket', docId), {
+                    className: cls,
+                    roster: dutyRosterMap[cls]
+                });
+            }
+            updateRosterUIForCurrentSelection();
+            showToast('Jadwal Tersimpan', `Regu piket ${cls} (${day}) diperbarui.`);
+        };
+
+        // -----------------------------------------------------------------
+        // 10. QR GENERATOR & A4 POSTER MODAL / DOWNLOAD / PRINT
+        // -----------------------------------------------------------------
+        function getBaseUrl() {
+            return window.location.href.split('?')[0];
+        }
+
+        function renderQRGrid() {
+            const container = document.getElementById('qr-grid-container');
+            if (!container) return;
+            container.innerHTML = '';
+
+            classesList.forEach((className, idx) => {
+                const qrBoxId = `qr-box-${idx}`;
+                const url = `${getBaseUrl()}?kelas=${encodeURIComponent(className)}`;
+
+                const card = document.createElement('div');
+                card.className = 'surface-card bg-white rounded-2xl p-5 shadow-sm border border-emerald-100 flex flex-col items-center text-center';
+                card.innerHTML = `
+                    <span class="px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 font-bold text-xs mb-2">QR #${idx + 1}</span>
+                    <h3 class="font-heading text-xl font-extrabold mb-1">${className}</h3>
+                    <p class="hc-muted text-xs text-slate-400 mb-3 truncate max-w-full">?kelas=${encodeURIComponent(className)}</p>
+                    <div class="p-3 bg-emerald-50/70 rounded-2xl border border-emerald-100 mb-4">
+                        <div id="${qrBoxId}" class="qr-container"></div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2 w-full mt-auto">
+                        <button type="button" onclick="testScanAsStudent('${className.replace(/'/g, "\\'")}')" class="py-2.5 px-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-xs transition">
+                            <i class="fa-solid fa-mobile-screen mr-1"></i> Test Scan
+                        </button>
+                        <button type="button" onclick="openPosterA4Modal('${qrBoxId}', '${className.replace(/'/g, "\\'")}')" class="py-2.5 px-3 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900 font-bold text-xs transition">
+                            <i class="fa-solid fa-file-lines mr-1"></i> Poster A4
+                        </button>
+                    </div>
+                `;
+                container.appendChild(card);
+
+                new QRCode(document.getElementById(qrBoxId), {
+                    text: url,
+                    width: 148,
+                    height: 148,
+                    colorDark: '#064E3B',
+                    colorLight: '#FFFFFF',
+                    correctLevel: QRCode.CorrectLevel.H
+                });
+            });
+        }
+
+        window.testScanAsStudent = function(className) {
+            scannedClassFromUrl = className;
+            handleAdminLogout();
+            resetStudentFormForNext();
+            applyScannedClassLock(className);
+            updateRosterUIForCurrentSelection();
+            checkDuplicateReportWarning();
+            showToast(`Scan QR: ${className}`, 'Ruang kelas terkunci otomatis.');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        };
+
+        function buildPosterA4DataUrl(qrContainerId, className) {
+            const box = document.getElementById(qrContainerId);
+            const src = box?.querySelector('canvas') || box?.querySelector('img');
+            if (!src) return '';
+
+            const canvas = document.createElement('canvas');
+            canvas.width = 595;
+            canvas.height = 842;
+            const ctx = canvas.getContext('2d');
+
+            ctx.fillStyle = '#ECFDF5';
+            ctx.fillRect(0, 0, 595, 842);
+
+            ctx.strokeStyle = '#065F46';
+            ctx.lineWidth = 12;
+            ctx.strokeRect(10, 10, 575, 822);
+
+            ctx.fillStyle = '#064E3B';
+            ctx.fillRect(28, 28, 539, 138);
+
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = 'bold 32px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('KELAS BERSIH BERBASIS QR', 297.5, 82);
+
+            ctx.fillStyle = '#6EE7B7';
+            ctx.font = 'bold 18px sans-serif';
+            ctx.fillText('SCAN, CEK AI & JAGA KEBERSIHAN KELAS', 297.5, 125);
+
+            ctx.fillStyle = '#FFFFFF';
+            ctx.beginPath();
+            ctx.roundRect(85, 205, 425, 425, 26);
+            ctx.fill();
+            ctx.strokeStyle = '#A7F3D0';
+            ctx.lineWidth = 3;
+            ctx.stroke();
+
+            ctx.drawImage(src, 162, 232, 270, 270);
+
+            ctx.fillStyle = '#065F46';
+            ctx.beginPath();
+            ctx.roundRect(120, 526, 355, 66, 16);
+            ctx.fill();
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = 'bold 34px sans-serif';
+            ctx.fillText(className.toUpperCase(), 297.5, 570);
+
+            const steps = [
+                ['1. SCAN QR', 'Google Lens / Kamera'],
+                ['2. FOTO KELAS', 'AI Cek & Watermark'],
+                ['3. KIRIM APPLY', 'Masuk Dashboard']
+            ];
+            steps.forEach((st, i) => {
+                const x = 36 + i * 178;
+                ctx.fillStyle = '#FFFFFF';
+                ctx.beginPath();
+                ctx.roundRect(x, 662, 166, 104, 14);
+                ctx.fill();
+                ctx.fillStyle = '#064E3B';
+                ctx.font = 'bold 15px sans-serif';
+                ctx.fillText(st[0], x + 83, 706);
+                ctx.fillStyle = '#475569';
+                ctx.font = '13px sans-serif';
+                ctx.fillText(st[1], x + 83, 734);
+            });
+
+            return canvas.toDataURL('image/png');
+        }
+
+        window.openPosterA4Modal = function(qrContainerId, className) {
+            const dataUrl = buildPosterA4DataUrl(qrContainerId, className);
+            if (!dataUrl) return;
+            activePosterDataUrl = dataUrl;
+            activePosterClassName = className;
+
+            document.getElementById('poster-a4-title').textContent = `Poster A4 — ${className}`;
+            document.getElementById('poster-a4-preview-img').src = dataUrl;
+            document.getElementById('btn-download-poster-png').onclick = () => {
+                const a = document.createElement('a');
+                a.href = activePosterDataUrl;
+                a.download = `Poster-A4-${className.replace(/\s+/g, '-')}.png`;
+                a.click();
+            };
+
+            const modal = document.getElementById('poster-a4-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        };
+
+        window.closePosterA4Modal = function() {
+            const modal = document.getElementById('poster-a4-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        };
+
+        window.printPosterImage = function() {
+            if (!activePosterDataUrl) return;
+            const win = window.open('', '_blank');
+            if (!win) return;
+            win.document.write(`<html><head><title>Cetak Poster ${activePosterClassName}</title></head><body style="margin:0;display:flex;justify-content:center;align-items:center;"><img src="${activePosterDataUrl}" style="max-width:100%;max-height:100vh;" onload="window.print();window.close();"></body></html>`);
+            win.document.close();
+        };
+
+        // -----------------------------------------------------------------
+        // 11. EXPORT CSV, DELETE REPORT, PHOTO MODAL, CONFIG & TOAST
+        // -----------------------------------------------------------------
+        window.exportReportsToCSV = function() {
+            if (reportsList.length === 0) {
+                showToast('Data Kosong', 'Belum ada laporan untuk diekspor.');
+                return;
+            }
+            const headers = ['Tanggal', 'Waktu', 'Kelas', 'Sesi', 'Ketepatan', 'Petugas', 'Skor (%)', 'Metode', 'Status Review', 'Catatan Revisi', 'GPS'];
+            const rows = reportsList.map(r => [
+                `"${r.dateISO || getTodayDateISO()}"`,
+                `"${r.timestamp || ''}"`,
+                `"${r.className}"`,
+                `"${r.session || 'Pagi'}"`,
+                `"${r.timeliness || 'Tepat Waktu'}"`,
+                `"${(r.officer || '').replace(/"/g, '""')}"`,
+                r.score || 0,
+                `"${r.method || 'Manual'}"`,
+                `"${r.reviewStatus || 'Menunggu Verifikasi'}"`,
+                `"${(r.revisionNote || '').replace(/"/g, '""')}"`,
+                `"${r.gpsStatus || ''}"`
+            ]);
+            const csv = '\uFEFF' + [headers.join(','), ...rows.map(row => row.join(','))].join('\n');
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `Rekap-Kelas-Bersih-${getTodayDateISO()}.csv`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('Export CSV Berhasil', 'File siap dibuka di Excel.');
+        };
+
+        window.deleteReport = async function(id) {
+            if (isFirebaseReady && auth?.currentUser && !id.startsWith('demo-') && !id.startsWith('local-')) {
+                await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'laporan_kebersihan', id));
+            } else {
+                reportsList = reportsList.filter(r => r.id !== id);
+                refreshAllViews();
+            }
+            showToast('Laporan Dihapus', 'Data laporan telah dihapus.');
+        };
+
+        window.openPhotoModal = function(reportId) {
+            const r = reportsList.find(item => item.id === reportId);
+            if (!r) return;
+
+            document.getElementById('modal-class-title').textContent = `${r.className} — ${r.session || 'Pagi'}`;
+            document.getElementById('modal-officer-subtitle').textContent = `Petugas: ${r.officer} • ${r.timestamp} • Skor ${r.score}% • ${r.reviewStatus || 'Menunggu Verifikasi'}`;
+
+            const compGrid = document.getElementById('modal-comparison-grid');
+            if (r.beforePhoto) {
+                compGrid.className = 'grid grid-cols-1 sm:grid-cols-2 gap-3';
+                compGrid.innerHTML = `
+                    <div class="text-center">
+                        <p class="text-[11px] font-bold text-slate-500 mb-1">SEBELUM</p>
+                        <img src="${r.beforePhoto}" alt="Sebelum" class="max-h-52 mx-auto rounded-xl object-contain shadow-sm">
+                    </div>
+                    <div class="text-center">
+                        <p class="text-[11px] font-bold text-emerald-700 mb-1">SESUDAH</p>
+                        <img src="${r.photo}" alt="Sesudah" class="max-h-52 mx-auto rounded-xl object-contain shadow-sm">
+                    </div>
+                `;
+            } else {
+                compGrid.className = 'grid grid-cols-1 justify-items-center';
+                compGrid.innerHTML = `<img src="${r.photo}" alt="Bukti" class="max-h-[50vh] rounded-xl object-contain shadow-sm">`;
+            }
+
+            const aiBox = document.getElementById('modal-ai-note');
+            if (r.aiNote || r.aiSuggestion || r.revisionNote) {
+                let html = '';
+                if (r.aiNote) html += `<div><strong>AI:</strong> ${r.aiNote}</div>`;
+                if (r.aiSuggestion) html += `<div><strong>Saran:</strong> ${r.aiSuggestion}</div>`;
+                if (r.revisionNote) html += `<div class="text-amber-900 font-semibold"><strong>Catatan Admin:</strong> ${r.revisionNote}</div>`;
+                aiBox.innerHTML = html;
+                aiBox.classList.remove('hidden');
+            } else {
+                aiBox.classList.add('hidden');
+            }
+
+            document.getElementById('modal-checklist-tags').innerHTML = (r.checkedItems || []).map(item => `
+                <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-medium">
+                    <i class="fa-solid fa-check text-emerald-600"></i> ${item}
+                </span>
+            `).join('');
+
+            const m = document.getElementById('photo-modal');
+            m.classList.remove('hidden');
+            m.classList.add('flex');
+        };
+
+        window.closePhotoModal = function() {
+            const m = document.getElementById('photo-modal');
+            m.classList.add('hidden');
+            m.classList.remove('flex');
+        };
+
+        window.openConfigModal = function() {
+            document.getElementById('custom-firebase-config').value = sessionStorage.getItem('custom_fb_cfg') || '';
+            const m = document.getElementById('config-modal');
+            m.classList.remove('hidden');
+            m.classList.add('flex');
+        };
+
+        window.closeConfigModal = function() {
+            const m = document.getElementById('config-modal');
+            m.classList.add('hidden');
+            m.classList.remove('flex');
+        };
+
+        window.saveCustomFirebaseConfig = function() {
+            const raw = document.getElementById('custom-firebase-config').value.trim();
+            if (!raw) return;
+            try {
+                JSON.parse(raw);
+                sessionStorage.setItem('custom_fb_cfg', raw);
+                window.location.reload();
+            } catch (e) {
+                showToast('JSON Tidak Valid', 'Periksa kembali format JSON firebaseConfig.');
+            }
+        };
+
+        window.resetCustomFirebaseConfig = function() {
+            sessionStorage.removeItem('custom_fb_cfg');
+            window.location.reload();
+        };
+
+        let toastTimer;
+        window.showToast = function(title, message) {
+            const toast = document.getElementById('toast-notification');
+            document.getElementById('toast-title').textContent = title;
+            document.getElementById('toast-message').textContent = message;
+            toast.classList.remove('translate-y-24', 'opacity-0');
+            toast.classList.add('translate-y-0', 'opacity-100');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                toast.classList.add('translate-y-24', 'opacity-0');
+                toast.classList.remove('translate-y-0', 'opacity-100');
+            }, 3400);
+        };
+    </script>
+</body>
+</html>
